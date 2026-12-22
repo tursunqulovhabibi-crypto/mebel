@@ -1456,7 +1456,7 @@ window.mvExportGLB=async function(o){const [T]=await libs(),usdz=o.format==='usd
       const p1=new T.Vector3(),q1=new T.Quaternion(),s1=new T.Vector3();m.decompose(p1,q1,s1);if(g.quaternion.dot(q1)<0)q1.set(-q1.x,-q1.y,-q1.z,-q1.w);
       tracks.push(new T.QuaternionKeyframeTrack(g.name+'.quaternion',[0,1],[...g.quaternion.toArray(),...q1.toArray()]))}
     if(op.v){const p1=new T.Vector3(op.base.x+op.v.x,op.base.y+op.v.y,op.base.z+op.v.z).applyMatrix4(pw);tracks.push(new T.VectorKeyframeTrack(g.name+'.position',[0,1],[...g.position.toArray(),...p1.toArray()]))}});
-  const clips=tracks.length?[new T.AnimationClip('Ochish',1,tracks)]:[];
+  const clips=tracks.length?[new T.AnimationClip('Ochish',1,tracks),...[...opG.values()].map(g=>new T.AnimationClip(g.name,1,tracks.filter(t=>t.name.split('.')[0]===g.name))).filter(c=>c.tracks.length)]:[];
   if(!root.children.length)throw new Error('eksport qilinadigan mebel topilmadi');
   scene.updateMatrixWorld(true);const b=new T.Box3().setFromObject(root),cx=(b.min.x+b.max.x)/2,cz=(b.min.z+b.max.z)/2;root.position.set(-cx,-b.min.y,-cz);scene.updateMatrixWorld(true);
   const out=usdz?await new USDZExporter().parse(scene,{quickLookCompatible:true,maxTextureSize:2048}):await new GLTFExporter().parseAsync(scene,{binary:true,maxTextureSize:2048,onlyVisible:true,animations:clips});
