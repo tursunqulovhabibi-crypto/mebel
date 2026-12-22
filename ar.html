@@ -32,6 +32,7 @@ ol{margin:0 0 14px;padding-inline-start:22px}li{margin:4px 0}
 .acts img{display:none}
 .note{background:light-dark(#f6e3cc,#3b2a19);border-radius:12px;padding:10px 12px;font-size:14px;margin:12px 0}
 .note:empty{display:none}
+.diag{font-size:13px;color:var(--mute);margin:0 0 12px}.diag:empty{display:none}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:end;color:var(--mute);font-variant-numeric:tabular-nums}
 </style>
 <header><h1 id="ttl">Mebel loyihasi</h1><p>Mebelni o'z xonangizda, haqiqiy o'lchamda ko'ring</p></header>
@@ -51,13 +52,14 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
     <li>Mebel polda paydo bo'ladi. Uni bir barmoq bilan surib joyiga qo'ying, ikki barmoq bilan buring.</li>
     <li>Atrofida yurib, yaqin kelib ko'ring: mebel haqiqiy o'lchamda turadi.</li>
   </ol>
+  <p class="diag" id="diag"></p>
   <h2>Loyihadagi mebel</h2>
   <table id="items"></table>
 </main>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
 <script type="module">
 {
-const $=i=>document.getElementById(i),id=location.hash.slice(1).replace(/[^a-z0-9]/gi,''),mv=$('mv');
+const $=i=>document.getElementById(i),id=(location.hash.slice(1)||new URLSearchParams(location.search).get('id')||'').replace(/[^a-z0-9]/gi,''),mv=$('mv');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ua=navigator.userAgent,inTg=/Telegram/i.test(ua)||!!window.TelegramWebviewProxy,isAnd=/Android/i.test(ua),isIOS=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
 const here=location.href,base=here.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
@@ -73,11 +75,21 @@ async function start(){
   if(meta.usdz)mv.setAttribute('ios-src','ar/'+id+'.usdz');
   let acts='';
   if(isAnd){const sv='intent://arvr.google.com/scene-viewer/1.2?file='+encodeURIComponent(glb)+'&mode=ar_preferred&resizable=false&title='+title+'#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(here)+';end;';
-    acts+=`<a class="main" href="${sv}">Xonamda ko'rish (Google AR)</a>`;
-    acts+=`<a class="sec" href="intent://${here.replace(/^https?:\/\//,'')}#Intent;scheme=https;package=com.android.chrome;end">Chrome'da ochish</a>`}
+    const fb=f=>encodeURIComponent(base+'ar.html?id='+id+'&f='+f);
+    const sv2='intent://arvr.google.com/scene-viewer/1.0?file='+encodeURIComponent(glb)+'&mode=ar_only&resizable=false&title='+title+'#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url='+fb(2)+';end;';
+    acts+=`<a class="main" href="${sv.replace(encodeURIComponent(here),fb(1))}">Xonamda ko'rish — 1-usul (Google)</a>`;
+    acts+=`<a class="main" href="${sv2}">Xonamda ko'rish — 2-usul (ARCore)</a>`;
+    acts+=`<a class="main" href="#" id="wx">Xonamda ko'rish — 3-usul (brauzer ichida)</a>`;
+    acts+=`<a class="sec" href="intent://${base.replace(/^https?:\/\//,'')}ar.html?id=${id}#Intent;scheme=https;package=com.android.chrome;end">Chrome'da ochish</a>`}
   if(isIOS){if(meta.usdz)acts+=`<a class="main" rel="ar" href="ar/${id}.usdz"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">Xonamda ko'rish (Apple AR)</a>`;
     acts+=`<a class="sec" href="x-safari-${here}">Safari'da ochish</a>`}
   $('acts').innerHTML=acts;
+  const wx=$('wx');if(wx)wx.onclick=async e=>{e.preventDefault();mv.setAttribute('ar-modes','webxr');await new Promise(r=>setTimeout(r,100));if(mv.canActivateAR)mv.activateAR();else $('note').textContent='3-usul ishlamaydi: bu telefonning Chrome brauzerida WebXR AR yo\'q. Chrome va "Google Play Services for AR" yangilanganini tekshiring.'};
+  const f=new URLSearchParams(location.search).get('f');
+  if(f==='1')$('note').textContent='1-usul ochilmadi: telefonda "Google" ilovasi yo\'q yoki eskirgan. Play Market\'da "Google" ilovasini yangilang yoki 2-usulni sinang.';
+  if(f==='2')$('note').textContent='2-usul ochilmadi: "Google Play Services for AR" o\'rnatilmagan. Play Market\'dan o\'rnating. U yerda "qurilmangiz mos emas" desa, bu telefon AR\'ni qo\'llamaydi.';
+  let xr=false;try{xr=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar'))}catch(e){}
+  $('diag').textContent='Tekshiruv: '+(isAnd?'Android':isIOS?'iPhone':'kompyuter')+(inTg?', Telegram ichida':'')+'; brauzer ichida AR (WebXR): '+(xr?'bor':'yo\'q');
   if(inTg)$('note').textContent=isIOS?'Telegram ichida AR ochilmasa, "Safari\'da ochish" tugmasini bosing.':isAnd?'Telegram ichida AR ochilmasa, "Chrome\'da ochish" tugmasini bosing.':'';
   $('state').textContent='3D model yuklanmoqda...';
   mv.addEventListener('progress',e=>{const p=Math.round(e.detail.totalProgress*100);if(p<100)$('state').textContent='3D model yuklanmoqda: '+p+'%'});
