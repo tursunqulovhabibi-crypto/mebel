@@ -82,7 +82,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 <script type="module">
 {
 const TW=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;if(TW){try{TW.ready();TW.expand()}catch(e){}}
-const $=i=>document.getElementById(i),id=(location.hash.slice(1)||new URLSearchParams(location.search).get('id')||(TW&&TW.initDataUnsafe&&TW.initDataUnsafe.start_param)||'').replace(/[^a-z0-9]/gi,''),mv=$('mv');
+const $=i=>document.getElementById(i),hp=new URLSearchParams(location.hash.slice(1)),okId=v=>/^[a-z0-9]{4,24}$/i.test(v||'')?v:'',
+  id=okId(new URLSearchParams(location.search).get('id'))||okId(TW&&TW.initDataUnsafe&&TW.initDataUnsafe.start_param)||okId(hp.get('tgWebAppStartParam'))||okId(new URLSearchParams(location.search).get('tgWebAppStartParam'))||okId(location.hash.slice(1)),mv=$('mv');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ua=navigator.userAgent,inTg=!!TW||/Telegram/i.test(ua)||!!window.TelegramWebviewProxy||/; wv\)/.test(ua)||/(FBAN|FBAV|Instagram|Line\/)/.test(ua),isAnd=/Android/i.test(ua),isIOS=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
 const here=location.href,base=here.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
