@@ -37,7 +37,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 </style>
 <header><h1 id="ttl">Mebel loyihasi</h1><p>Mebelni o'z xonangizda, haqiqiy o'lchamda ko'ring</p></header>
 <div class="stage">
-  <model-viewer id="mv" ar ar-modes="scene-viewer quick-look webxr" ar-scale="fixed" ar-placement="floor" camera-controls touch-action="pan-y" shadow-intensity="1.1" shadow-softness="0.9" environment-image="neutral" exposure="1.05" camera-orbit="25deg 70deg auto" alt="Mebel 3D modeli">
+  <model-viewer id="mv" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed" ar-placement="floor" camera-controls touch-action="pan-y" shadow-intensity="1.1" shadow-softness="0.9" environment-image="neutral" exposure="1.05" camera-orbit="25deg 70deg auto" alt="Mebel 3D modeli">
     <button slot="ar-button" id="arb">Xonamda ko'rish</button>
   </model-viewer>
   <div class="state" id="state">Yuklanmoqda...</div>
@@ -48,7 +48,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
   <h2>Qanday ko'riladi</h2>
   <ol>
     <li>"Xonamda ko'rish" tugmasini bosing va kameraga ruxsat bering.</li>
-    <li>Telefonni polga qaratib, sekin u yoq-bu yoqqa yurgizing: telefon polni taniydi.</li>
+    <li>Telefonni oyog'ingizdan 1–1,5 metr oldindagi polga qaratib, 5–10 soniya sekin aylantiring: telefon polni taniydi. Shu paytgacha mebel uzoqda, kichik ko'rinishi mumkin.</li>
     <li>Mebel polda paydo bo'ladi. Uni bir barmoq bilan surib joyiga qo'ying, ikki barmoq bilan buring.</li>
     <li>Atrofida yurib, yaqin kelib ko'ring: mebel haqiqiy o'lchamda turadi.</li>
   </ol>
@@ -77,16 +77,16 @@ async function start(){
   if(isAnd){const sv='intent://arvr.google.com/scene-viewer/1.2?file='+encodeURIComponent(glb)+'&mode=ar_preferred&resizable=false&title='+title+'#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(here)+';end;';
     const fb=f=>encodeURIComponent(base+'ar.html?id='+id+'&f='+f);
     const sv2='intent://arvr.google.com/scene-viewer/1.0?file='+encodeURIComponent(glb)+'&mode=ar_only&resizable=false&title='+title+'#Intent;scheme=https;package=com.google.ar.core;action=android.intent.action.VIEW;S.browser_fallback_url='+fb(2)+';end;';
-    acts+=`<a class="main" href="${sv.replace(encodeURIComponent(here),fb(1))}">Xonamda ko'rish — 1-usul (Google)</a>`;
-    acts+=`<a class="main" href="${sv2}">Xonamda ko'rish — 2-usul (ARCore)</a>`;
-    acts+=`<a class="main" href="#" id="wx">Xonamda ko'rish — 3-usul (brauzer ichida)</a>`;
+    acts+=`<a class="main" href="#" id="wx">Xonamda ko'rish</a>`;
+    acts+=`<a class="sec" href="${sv.replace(encodeURIComponent(here),fb(1))}">Boshqa usul: Google AR</a>`;
+    acts+=`<a class="sec" href="${sv2}">Boshqa usul: ARCore</a>`;
     acts+=`<a class="sec" href="intent://${base.replace(/^https?:\/\//,'')}ar.html?id=${id}#Intent;scheme=https;package=com.android.chrome;end">Chrome'da ochish</a>`}
   if(isIOS){if(meta.usdz)acts+=`<a class="main" rel="ar" href="ar/${id}.usdz"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">Xonamda ko'rish (Apple AR)</a>`;
     acts+=`<a class="sec" href="x-safari-${here}">Safari'da ochish</a>`}
   $('acts').innerHTML=acts;
-  const wx=$('wx');if(wx)wx.onclick=async e=>{e.preventDefault();mv.setAttribute('ar-modes','webxr');await new Promise(r=>setTimeout(r,100));if(mv.canActivateAR)mv.activateAR();else $('note').textContent='3-usul ishlamaydi: bu telefonning Chrome brauzerida WebXR AR yo\'q. Chrome va "Google Play Services for AR" yangilanganini tekshiring.'};
+  const wx=$('wx');if(wx)wx.onclick=async e=>{e.preventDefault();mv.setAttribute('ar-modes','webxr');await new Promise(r=>setTimeout(r,100));if(mv.canActivateAR)mv.activateAR();else $('note').textContent='Brauzer ichida AR ishlamadi: bu telefonning Chrome brauzerida WebXR AR yo\'q. Chrome va "Google Play Services for AR" yangilanganini tekshiring.'};
   const f=new URLSearchParams(location.search).get('f');
-  if(f==='1')$('note').textContent='1-usul ochilmadi: telefonda "Google" ilovasi yo\'q yoki eskirgan. Play Market\'da "Google" ilovasini yangilang yoki 2-usulni sinang.';
+  if(f==='1')$('note').textContent='1-usul ochilmadi: telefonda "Google" ilovasi yo\'q yoki eskirgan. Play Market\'da "Google" ilovasini yangilang yoki "Xonamda ko\'rish" tugmasini bosing.';
   if(f==='2')$('note').textContent='2-usul ochilmadi: "Google Play Services for AR" o\'rnatilmagan. Play Market\'dan o\'rnating. U yerda "qurilmangiz mos emas" desa, bu telefon AR\'ni qo\'llamaydi.';
   let xr=false;try{xr=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar'))}catch(e){}
   $('diag').textContent='Tekshiruv: '+(isAnd?'Android':isIOS?'iPhone':'kompyuter')+(inTg?', Telegram ichida':'')+'; brauzer ichida AR (WebXR): '+(xr?'bor':'yo\'q');
