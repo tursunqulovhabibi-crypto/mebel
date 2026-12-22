@@ -1352,11 +1352,11 @@ if(window.claude&&window.claude.standalone){$('arBox').hidden=false;
   $('bARsave').onclick=()=>{try{localStorage.setItem(GHK,JSON.stringify({user:$('ghUser').value.trim(),repo:$('ghRepo').value.trim(),token:$('ghTok').value.trim()}))}catch(e){}$('arSet').hidden=true;say('m6','Sozlamalar saqlandi.')};
   $('bAR').onclick=async()=>{const c=ghCfg();if(!c.user||!c.repo||!c.token){$('arSet').hidden=false;return say('m6','Avval GitHub sozlamalarini kiriting.')}
     if(!P.items.some(t=>t.inner))return say('m6','Xonada hali mebel yo\'q.');if(!window.mvExportGLB)return say('m6','3D eksport moduli yuklanmadi, sahifani yangilang.');
-    $('bAR').disabled=true;try{say('m6','3D fayl tayyorlanmoqda...');itemsG.updateMatrixWorld(true);
-      const glb=await window.mvExportGLB({roots:[itemsG],vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass}),id=Math.random().toString(36).slice(2,10),name=($('arName').value.trim()||'Mebel loyihasi').slice(0,80);
+    if($('bAR').disabled)return;$('bAR').disabled=true;try{say('m6','3D fayl tayyorlanmoqda...');itemsG.updateMatrixWorld(true);
+      const eo={roots:[itemsG],vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass},glb=await window.mvExportGLB(eo);let usdz=null;try{usdz=await window.mvExportGLB(Object.assign({format:'usdz'},eo))}catch(e){console.warn('USDZ',e)}const id=Math.random().toString(36).slice(2,10),name=($('arName').value.trim()||'Mebel loyihasi').slice(0,80);
       const meta={name,created:new Date().toISOString(),items:P.items.filter(t=>t.inner).map(it=>{const s=itemBox(it).getSize(new THREE.Vector3());return{n:it.name||(MODS[it.type]||{}).n||'Modul',d:[s.x,s.y,s.z].map(v=>Math.round(v*1000))}})};
       say('m6','Saytga yuklanmoqda ('+(glb.byteLength/1048576).toFixed(1)+' MB)...');
-      await ghPut(c,'ar/'+id+'.glb',glb,'AR: '+name);await ghPut(c,'ar/'+id+'.json',new TextEncoder().encode(JSON.stringify(meta)),'AR: '+name);
+      await ghPut(c,'ar/'+id+'.glb',glb,'AR: '+name);if(usdz){say('m6','iPhone fayli yuklanmoqda...');await ghPut(c,'ar/'+id+'.usdz',usdz,'AR: '+name);meta.usdz=1}await ghPut(c,'ar/'+id+'.json',new TextEncoder().encode(JSON.stringify(meta)),'AR: '+name);
       const base=location.hostname.endsWith('github.io')?location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,''):'https://'+c.user+'.github.io/'+c.repo+'/',link=base+'ar.html#'+id;
       $('arOut').innerHTML=`<div class="card"><b>${escH(name)}</b><input class="sel" readonly id="arLink" value="${escH(link)}" aria-label="AR havola"><div class="row"><button class="btn sm" id="bARcopy">Nusxa olish</button><a class="btn sm main" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(name+' — mebelni o\'z xonangizda ko\'ring')}">Telegram'da yuborish</a></div><p class="small">Sayt yangilanishi uchun 1–2 daqiqa kerak, shundan keyin havola ishlaydi.</p></div>`;
       say('m6','AR havola tayyor.')}
@@ -1429,7 +1429,7 @@ window.mvPathTrace=async function(o){const s=await session(o);
     await s.frame(null,o.N,f=>{const now=performance.now();if(now-last<300)return;last=now;const el=(now-t0)/1000,left=f>.02?el/f*(1-f):0;o.progress('Fotorealistik render: '+Math.floor(f*100)+'%'+(left>3?' (yana ~'+fmtT(left)+')':''))});
     return await new Promise(r=>s.canvas.toBlob(r,'image/jpeg',.95))}
   finally{s.dispose()}};
-window.mvExportGLB=async function(o){const [T]=await libs(),{GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');
+window.mvExportGLB=async function(o){const [T]=await libs(),usdz=o.format==='usdz',{GLTFExporter}=usdz?{}:await import('three/addons/exporters/GLTFExporter.js'),{USDZExporter}=usdz?await import('three/addons/exporters/USDZExporter.js'):{};
   const lin=c=>new T.Color().setRGB(c.r,c.g,c.b,T.LinearSRGBColorSpace),texC=new Map(),matC=new Map(),root=new T.Group(),scene=new T.Scene();scene.add(root);
   const tex=t=>{if(!t||!t.image)return null;if(texC.has(t))return texC.get(t);const n=new T.Texture(t.image);n.wrapS=n.wrapT=T.RepeatWrapping;n.flipY=t.flipY;n.colorSpace=T.SRGBColorSpace;n.userData.mimeType='image/jpeg';n.needsUpdate=true;texC.set(t,n);return n};
   const mat=m=>{if(!m)return null;if(matC.has(m))return matC.get(m);let n=null;
@@ -1443,11 +1443,11 @@ window.mvExportGLB=async function(o){const [T]=await libs(),{GLTFExporter}=await
     const sg=s.geometry,g=new T.BufferGeometry();for(const k of ['position','normal','uv']){const a=sg.attributes[k];if(a&&!a.isInterleavedBufferAttribute)g.setAttribute(k,new T.BufferAttribute(a.array.slice(),a.itemSize,a.normalized))}
     if(!g.attributes.position)return;if(sg.index)g.setIndex(new T.BufferAttribute(sg.index.array.slice(),1));if(!g.attributes.normal)g.computeVertexNormals();
     const mp=src.find(x=>x&&x.map);if(mp&&g.attributes.uv){const uv=g.attributes.uv,rp=mp.map.repeat,of=mp.map.offset;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*rp.x+of.x,uv.getY(i)*rp.y+of.y)}
-    let mm=ms;if(arr){const fb=ms.find(Boolean);mm=ms.map(x=>x||fb);if(sg.groups.length)sg.groups.forEach(gr=>g.addGroup(gr.start,gr.count,gr.materialIndex));else mm=fb}else mm=ms[0];
+    let mm=ms;if(arr){const fb=ms.find(Boolean);mm=ms.map(x=>x||fb);if(sg.groups.length&&!usdz)sg.groups.forEach(gr=>g.addGroup(gr.start,gr.count,gr.materialIndex));else mm=fb}else mm=ms[0];
     const n=new T.Mesh(g,mm);n.matrixAutoUpdate=false;n.matrix.fromArray(s.matrixWorld.elements);n.matrix.decompose(n.position,n.quaternion,n.scale);n.matrixAutoUpdate=true;root.add(n)});
   if(!root.children.length)throw new Error('eksport qilinadigan mebel topilmadi');
   scene.updateMatrixWorld(true);const b=new T.Box3().setFromObject(root),cx=(b.min.x+b.max.x)/2,cz=(b.min.z+b.max.z)/2;root.position.set(-cx,-b.min.y,-cz);scene.updateMatrixWorld(true);
-  const out=await new GLTFExporter().parseAsync(scene,{binary:true,maxTextureSize:2048,onlyVisible:true});
+  const out=usdz?await new USDZExporter().parse(scene,{quickLookCompatible:true,maxTextureSize:2048}):await new GLTFExporter().parseAsync(scene,{binary:true,maxTextureSize:2048,onlyVisible:true});
   root.traverse(x=>{if(x.geometry)x.geometry.dispose()});texC.forEach(t=>t.dispose());matC.forEach(m=>m&&m.dispose());return out};
 window.mvPathVideo=async function(o){let MX;try{MX=await import('mp4-muxer')}catch(e){throw new Error('video kutubxonasi yuklanmadi')}
   if(!window.VideoEncoder)throw new Error('bu brauzer video yozolmaydi. Kompyuterda Chrome yoki Edge\'ning yangi versiyasidan foydalaning');

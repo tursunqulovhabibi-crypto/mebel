@@ -26,18 +26,23 @@ model-viewer{width:100%;height:100%;--poster-color:transparent}
 main{padding:16px;max-width:720px;margin:0 auto}
 h2{font-size:18px;margin:4px 0 8px}
 ol{margin:0 0 14px;padding-inline-start:22px}li{margin:4px 0}
+.acts{display:grid;gap:10px;margin:0 0 14px}.acts:empty{display:none}
+.acts a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:14px;text-decoration:none;font-weight:700;font-size:16px;padding:0 16px;text-align:center}
+.acts a.main{background:var(--oak);color:#fff}.acts a.sec{border:2px solid var(--oak);color:var(--ink)}
+.acts img{display:none}
 .note{background:light-dark(#f6e3cc,#3b2a19);border-radius:12px;padding:10px 12px;font-size:14px;margin:12px 0}
 .note:empty{display:none}
 table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:end;color:var(--mute);font-variant-numeric:tabular-nums}
 </style>
 <header><h1 id="ttl">Mebel loyihasi</h1><p>Mebelni o'z xonangizda, haqiqiy o'lchamda ko'ring</p></header>
 <div class="stage">
-  <model-viewer id="mv" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed" ar-placement="floor" camera-controls touch-action="pan-y" shadow-intensity="1.1" shadow-softness="0.9" environment-image="neutral" exposure="1.05" camera-orbit="25deg 70deg auto" alt="Mebel 3D modeli">
+  <model-viewer id="mv" ar ar-modes="scene-viewer quick-look webxr" ar-scale="fixed" ar-placement="floor" camera-controls touch-action="pan-y" shadow-intensity="1.1" shadow-softness="0.9" environment-image="neutral" exposure="1.05" camera-orbit="25deg 70deg auto" alt="Mebel 3D modeli">
     <button slot="ar-button" id="arb">Xonamda ko'rish</button>
   </model-viewer>
   <div class="state" id="state">Yuklanmoqda...</div>
 </div>
 <main>
+  <div class="acts" id="acts"></div>
   <div class="note" id="note"></div>
   <h2>Qanday ko'riladi</h2>
   <ol>
@@ -54,7 +59,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 {
 const $=i=>document.getElementById(i),id=location.hash.slice(1).replace(/[^a-z0-9]/gi,''),mv=$('mv');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ua=navigator.userAgent,inTg=/Telegram/i.test(ua);
+const ua=navigator.userAgent,inTg=/Telegram/i.test(ua)||!!window.TelegramWebviewProxy,isAnd=/Android/i.test(ua),isIOS=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+const here=location.href,base=here.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
 async function start(){
   if(!id){$('state').textContent='Havola noto\'g\'ri: loyiha raqami yo\'q.';return}
   let meta=null;
@@ -63,10 +69,20 @@ async function start(){
   if(!meta){$('state').textContent='Loyiha topilmadi. Havolani qaytadan so\'rang.';return}
   $('ttl').textContent=meta.name||'Mebel loyihasi';document.title=(meta.name||'Mebel')+' — xonangizda ko\'ring';
   $('items').innerHTML=(meta.items||[]).map(it=>`<tr><td>${esc(it.n)}</td><td>${it.d?it.d.map(v=>esc(v)).join(' × ')+' mm':''}</td></tr>`).join('');
+  const glb=base+'ar/'+id+'.glb',usdz=base+'ar/'+id+'.usdz',title=encodeURIComponent(meta.name||'Mebel');
+  if(meta.usdz)mv.setAttribute('ios-src','ar/'+id+'.usdz');
+  let acts='';
+  if(isAnd){const sv='intent://arvr.google.com/scene-viewer/1.2?file='+encodeURIComponent(glb)+'&mode=ar_preferred&resizable=false&title='+title+'#Intent;scheme=https;package=com.google.android.googlequicksearchbox;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(here)+';end;';
+    acts+=`<a class="main" href="${sv}">Xonamda ko'rish (Google AR)</a>`;
+    acts+=`<a class="sec" href="intent://${here.replace(/^https?:\/\//,'')}#Intent;scheme=https;package=com.android.chrome;end">Chrome'da ochish</a>`}
+  if(isIOS){if(meta.usdz)acts+=`<a class="main" rel="ar" href="ar/${id}.usdz"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="">Xonamda ko'rish (Apple AR)</a>`;
+    acts+=`<a class="sec" href="x-safari-${here}">Safari'da ochish</a>`}
+  $('acts').innerHTML=acts;
+  if(inTg)$('note').textContent=isIOS?'Telegram ichida AR ochilmasa, "Safari\'da ochish" tugmasini bosing.':isAnd?'Telegram ichida AR ochilmasa, "Chrome\'da ochish" tugmasini bosing.':'';
   $('state').textContent='3D model yuklanmoqda...';
   mv.addEventListener('progress',e=>{const p=Math.round(e.detail.totalProgress*100);if(p<100)$('state').textContent='3D model yuklanmoqda: '+p+'%'});
   mv.addEventListener('load',()=>{$('state').textContent='';
-    if(!mv.canActivateAR){$('arb').hidden=true;$('note').textContent=inTg?'Telegram ichida AR ochilmadi. Yuqoridagi ⋮ (yoki ···) tugmasini bosib, "Brauzerda ochish"ni tanlang.':'Bu telefon yoki brauzer AR\'ni qo\'llamaydi. Modelni barmoq bilan aylantirib ko\'rishingiz mumkin. Android\'da Chrome, iPhone\'da Safari orqali oching.'}});
+    if(!mv.canActivateAR){$('arb').hidden=true;if(!isAnd&&!isIOS)$('note').textContent=inTg?'Telegram ichida AR ochilmadi. Yuqoridagi ⋮ (yoki ···) tugmasini bosib, "Brauzerda ochish"ni tanlang.':'Bu telefon yoki brauzer AR\'ni qo\'llamaydi. Modelni barmoq bilan aylantirib ko\'rishingiz mumkin. Android\'da Chrome, iPhone\'da Safari orqali oching.'}});
   mv.addEventListener('error',()=>{$('state').textContent='Modelni ochib bo\'lmadi. Internetni tekshirib, sahifani yangilang.'});
   mv.addEventListener('ar-status',e=>{if(e.detail.status==='failed')$('note').textContent='AR ishga tushmadi. Android\'da "Google Play Services for AR" o\'rnatilganini tekshiring yoki havolani Chrome\'da oching.'});
   mv.src='ar/'+id+'.glb'}
