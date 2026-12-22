@@ -278,6 +278,7 @@ input[type=file]{display:none}
     <p class="small">"Fotorealistik" rejimda yorug'lik nur kuzatish (path tracing) usulida haqiqiy fizika bo'yicha hisoblanadi: derazadan tushgan yorug'lik devor va shiftdan qaytadi, burchak va mebel ostida tabiiy soya paydo bo'ladi. Kompyuterda 2560 px — taxminan 0,5–2 daqiqa, 4K — 2–6 daqiqa. Telefonda ancha sekinroq.</p>
     <div class="g2">
       <label class="f">Format<select id="fmt"><option value="9:16">Telefon (tik)</option><option value="16:9">Yotiq 16:9</option><option value="4:3">4:3</option><option value="1:1">Kvadrat</option><option value="scr">Ekrandagidek</option></select></label>
+      <label class="f">Render uslubi<select id="rstyle"><option value="real">Realistik</option><option value="clay">Kula (oq maket)</option></select></label>
       <label class="f">Sifat<select id="qual"><option value="1600:16:r">Tez ko'rib chiqish (1600 px)</option><option value="2560:400:pt" selected>Fotorealistik (2560 px)</option><option value="3840:800:pt">Fotorealistik 4K (3840 px)</option></select></label>
     </div>
     <div class="row"><button class="btn main" id="bRender">Rasmni tayyorlash</button><button class="btn" id="bSave" hidden>Faylga saqlash</button></div>
@@ -435,6 +436,15 @@ if(!P.fovV){P.fov=Math.max(95,+P.fov||95);P.fovV=1}
 ensureRoom();
 P.items.forEach(fixItem);
 if(!P.clean){const SAMPLE={shkaf:[1,250],tv:[2,500],divan:[4,700]};P.items=P.items.filter(it=>{const s=SAMPLE[it.type];return!(s&&+it.wall===s[0]&&+it.off===s[1]&&JSON.stringify(it.p)===JSON.stringify(defP(it.type)))});P.clean=1}
+const LEDT={iliq:'#ffc77a',neytral:'#fff0d4',sovuq:'#dfeaff'},LEDM={};
+const CLAYM=new THREE.MeshStandardMaterial({color:'#eceae5',roughness:.85});
+function ledMatOf(t){if(LEDM[t])return LEDM[t];const m=new THREE.MeshBasicMaterial({color:LEDT[t]||LEDT.iliq,toneMapped:false});m.userData.led=true;return LEDM[t]=m}
+function addLED(inner,it){const L=it.led;if(!L||L==='yoq')return;inner.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(inner);if(b.isEmpty())return;
+  const m=ledMatOf(it.ledT||'iliq'),x0=b.min.x+.03,x1=b.max.x-.03,lt=(x,y,z)=>{const l=new THREE.PointLight(LEDT[it.ledT||'iliq'],.55,2.6,2);l.position.set(x,y,z);inner.add(l)},cx=(b.min.x+b.max.x)/2;
+  if(L==='ichki'){B(inner,m,x0,b.max.y-.052,b.max.z-.075,x1,b.max.y-.04,b.max.z-.06,true)}
+  if(L==='past'){B(inner,m,x0,b.min.y-.006,b.max.z-.085,x1,b.min.y+.002,b.max.z-.07,true);lt(cx,b.min.y-.12,b.max.z+.05)}
+  if(L==='tepa'){B(inner,m,x0,b.max.y+.002,b.min.z+.03,x1,b.max.y+.012,b.min.z+.045,true);lt(cx,b.max.y+.2,b.min.z+.15)}
+  if(L==='orqa'){B(inner,m,x0,b.max.y-.03,b.min.z-.006,x1,b.max.y-.02,b.min.z+.004,true);B(inner,m,b.min.x+.01,b.min.y+.1,b.min.z-.006,b.min.x+.02,b.max.y-.03,b.min.z+.004,true);B(inner,m,b.max.x-.02,b.min.y+.1,b.min.z-.006,b.max.x-.01,b.max.y-.03,b.min.z+.004,true);lt(cx,b.max.y-.1,b.min.z+.12)}}
 function fixItem(it){const d=MODS[it.type];if(!d&&it.type!=='obj'&&it.type!=='lib')return;if(d){it.p=Object.assign(defP(it.type),it.p||{});if(!it.dec)it.dec=d.dec;if(d.d2&&!it.dec2)it.dec2=d.d2[2];if(it.y===undefined)it.y=d.y||0}
   it.off=+it.off||0;it.gap=+it.gap||0;it.rot=+it.rot||0;it.y=+it.y||0;it.id=it.id||Math.random().toString(36).slice(2,9)}
 P.items=P.items.filter(it=>MODS[it.type]||it.type==='lib');
@@ -782,7 +792,7 @@ function matsFor(it){const d=MODS[it.type]||{};return{a:mat(d.dl||'decor',it.dec
 function buildItem(it){if(it.type==='lib'&&!it.obj){libObj(it.lib).then(o=>{if(!o||P.items.indexOf(it)<0)return;it.obj=o;buildItem(it);if(it.auto){delete it.auto;autoPlace(it)}if(P.items[S.sel]===it)select(S.sel);planSVG()});return}
   if(it.g){itemsG.remove(it.g);if(it.type!=='obj'&&it.type!=='lib')disposeG(it.g)}
   const inner=new THREE.Group();if(it.type==='obj'||it.type==='lib'){if(!it.obj.userData.parts)objParts(it.obj);inner.add(it.obj)}else BUILD[it.type](inner,it.p,matsFor(it));
-  inner.rotation.y=(it.rot||0)*PI/180;const holder=new THREE.Group();holder.add(inner);holder.updateMatrixWorld(true);
+  addLED(inner,it);inner.rotation.y=(it.rot||0)*PI/180;const holder=new THREE.Group();holder.add(inner);holder.updateMatrixWorld(true);
   const b=new THREE.Box3().setFromObject(inner);inner.position.x-=b.min.x;inner.position.z-=b.min.z;if(it.type==='obj'||it.type==='lib')inner.position.y-=b.min.y;
   const sz=b.getSize(new THREE.Vector3());
   const bl=new THREE.Mesh(new THREE.PlaneGeometry(sz.x+.22,sz.z+.22),new THREE.MeshBasicMaterial({map:blobTex(),transparent:true,depthWrite:false,opacity:.42,color:'#000'}));
@@ -812,7 +822,7 @@ function updateLights(){const L=LIGHTS[P.light]||LIGHTS.kun,W=mm(P.room.W),Lr=mm
 /* ================= kamera ================= */
 let controls;
 function setFov(aspect){const hf=P.fov*PI/180,vf=2*Math.atan(Math.tan(hf/2)/aspect)*180/PI;cam.fov=Math.max(30,Math.min(125,vf));cam.aspect=aspect;cam.updateProjectionMatrix()}
-function view(kind){P.view=kind;setLook(kind==='center');const W=mm(P.room.W),L=mm(P.room.L),H=mm(P.room.H),c=new THREE.Vector3(W/2,1.1,L/2);let pos;
+function view(kind){P.view=kind;setLook(kind==='center');if(kind==='center'){$('hint').textContent='Sudrab atrofga qarang · G\'ildirak: oldinga/orqaga · Polga 2 marta bosing: o\'sha joyga borish · W A S D';clearTimeout(view.ht);view.ht=setTimeout(()=>{if(P.view==='center')$('hint').textContent=''},7000)}const W=mm(P.room.W),L=mm(P.room.L),H=mm(P.room.H),c=new THREE.Vector3(W/2,1.1,L/2);let pos;
   if(kind==='center'){pos=new THREE.Vector3(W/2,P.camH,L/2);const its=P.items.filter(t=>t.inner);let dir=null;
     if(its.length){const sc={1:0,2:0,3:0,4:0};its.forEach(t=>{const s=itemBox(t).getSize(new THREE.Vector3());sc[t.wall]=(sc[t.wall]||0)+Math.max(s.x,s.z)*(1+s.y)});const k=+Object.keys(sc).sort((a,b)=>sc[b]-sc[a])[0],w=walls()[k];if(sc[k]>0)dir=new THREE.Vector3(-w.n[0],0,-w.n[1])}
     if(!dir){const d=P.openings.find(o=>o.kind!=='window'),w=walls()[d?d.wall:1];dir=new THREE.Vector3(w.n[0],0,w.n[1])}
@@ -865,7 +875,17 @@ controls.addEventListener('end',()=>{if(P.view!=='center')P.view='free'});
 
 /* ================= ochish-yopish (bir teginish) va markazdan qarash ================= */
 function setLook(on){controls.enableZoom=!on;controls.enablePan=!on;controls.minDistance=on?.01:.2;controls.minPolarAngle=on?.35:0;controls.maxPolarAngle=on?2.6:PI;controls.rotateSpeed=on?-.35:.6}
-canvas.addEventListener('wheel',e=>{if(P.view!=='center')return;e.preventDefault();P.fov=Math.max(60,Math.min(120,P.fov+Math.sign(e.deltaY)*3));$('sFov').value=P.fov;$('oFov').textContent=P.fov+'°';layout();save()},{passive:false});
+function walk(dx,dz,dur){const W=mm(P.room.W),L=mm(P.room.L),p=cam.position,t=controls.target,nx=Math.max(.3,Math.min(W-.3,p.x+dx)),nz=Math.max(.3,Math.min(L-.3,p.z+dz)),ox=nx-p.x,oz=nz-p.z;
+  if(!dur){p.x+=ox;p.z+=oz;t.x+=ox;t.z+=oz;controls.update();draw();return}
+  const sp=p.clone(),st=t.clone(),t0=performance.now();(function f(){const k=Math.min(1,(performance.now()-t0)/dur),e=k*k*(3-2*k);p.set(sp.x+ox*e,sp.y,sp.z+oz*e);t.set(st.x+ox*e,st.y,st.z+oz*e);controls.update();renderNow();if(k<1)requestAnimationFrame(f)})()}
+function lookDir(){const d=new THREE.Vector3();cam.getWorldDirection(d);d.y=0;if(d.lengthSq()<1e-6)d.set(0,0,-1);return d.normalize()}
+canvas.addEventListener('wheel',e=>{if(P.view!=='center')return;e.preventDefault();
+  if(e.shiftKey){P.fov=Math.max(60,Math.min(120,P.fov+Math.sign(e.deltaY)*3));$('sFov').value=P.fov;$('oFov').textContent=P.fov+'°';layout();save();return}
+  const d=lookDir(),st=-Math.sign(e.deltaY)*.25;walk(d.x*st,d.z*st,180)},{passive:false});
+canvas.addEventListener('dblclick',e=>{if(P.view!=='center')return;ray.setFromCamera(ndc(e),cam);const h=ray.intersectObjects([roomG,itemsG],true)[0];if(h&&h.point.y>.06)return;
+  if(!h)return;walk(h.point.x-cam.position.x,h.point.z-cam.position.z,600)});
+addEventListener('keydown',e=>{if(P.view!=='center'||/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))return;const d=lookDir(),r=new THREE.Vector3(-d.z,0,d.x),k=e.key.toLowerCase(),st=.12;
+  const m={w:[d,1],arrowup:[d,1],s:[d,-1],arrowdown:[d,-1],d:[r,1],arrowright:[r,1],a:[r,-1],arrowleft:[r,-1]}[k];if(!m)return;e.preventDefault();walk(m[0].x*m[1]*st,m[0].z*m[1]*st,0)});
 const ANIM=new Set();let animRaf=0,animT=0,allOpen=0;
 function applyOp(o){const op=o.userData.op,e=op.c*op.c*(3-2*op.c);if(op.ang)o.rotation.y=op.ang*e;if(op.v)o.position.copy(op.base).addScaledVector(op.v,e)}
 function setOp(o,t){o.userData.op.t=t;ANIM.add(o);if(!animRaf){animT=0;animRaf=requestAnimationFrame(stepAnim)}}
@@ -1132,6 +1152,8 @@ function renderEditor(){const it=P.items[S.sel];if(!it){$('editor').innerHTML=''
   $('editor').innerHTML=`<div class="card on"><div class="chead"><b>${S.sel+1}. ${escH(it.name||(d?d.n:'Model'))}</b><button class="x" data-ed="del" aria-label="O'chirish">×</button></div>
   ${d?`<div class="g3">${d.p.map(([k,l])=>`<label class="f">${l}<input type="number" inputmode="numeric" data-ip="${k}" value="${it.p[k]}"></label>`).join('')}</div>
   <div class="g2"><label class="f">${d.dl==='fabric'?'Mato':'Rang / dekor'}<select data-iv="dec">${opts(d.dl||'decor',it.dec)}</select></label>${d.d2?`<label class="f">${d.d2[0]}<select data-iv="dec2">${opts(d.d2[1],it.dec2)}</select></label>`:''}</div>`:''}
+  <div class="g2"><label class="f">Podsvetka (LED)<select data-iv="led">${[['yoq',"Yo'q"],['ichki','Ichki (eshik ortida, tepada)'],['past','Pastki (sokol yoki shkaf osti)'],['tepa','Tepadan (shiftga nur)'],['orqa','Orqa (devorga nur)']].map(([k,n])=>`<option value="${k}"${(it.led||'yoq')===k?' selected':''}>${n}</option>`).join('')}</select></label>
+  <label class="f">Nur rangi<select data-iv="ledT">${[['iliq','Iliq (3000K)'],['neytral','Neytral (4000K)'],['sovuq','Sovuq (6000K)']].map(([k,n])=>`<option value="${k}"${(it.ledT||'iliq')===k?' selected':''}>${n}</option>`).join('')}</select></label></div>
   <div class="g2"><label class="f">Devor<select data-iv="wall">${[1,2,3,4].map(k=>`<option value="${k}"${k==it.wall?' selected':''}>${k}-devor</option>`).join('')}</select></label>
   <label class="f">Chap burchakdan, mm<input type="number" inputmode="numeric" data-iv="off" value="${it.off}"></label>
   <label class="f">Devordan uzoqlik, mm<input type="number" inputmode="numeric" data-iv="gap" value="${it.gap}"></label>
@@ -1140,7 +1162,7 @@ function renderEditor(){const it=P.items[S.sel];if(!it){$('editor').innerHTML=''
 function syncPos(){const it=P.items[S.sel];if(!it)return;document.querySelectorAll('#editor [data-iv]').forEach(el=>{const k=el.dataset.iv;if(['off','gap','y'].includes(k)&&document.activeElement!==el)el.value=it[k]})}
 let iT=0;function onEd(e){const el=e.target,it=P.items[S.sel];if(!it)return;
   if(el.dataset.ip){const v=+el.value;if(!(v>=0))return;it.p[el.dataset.ip]=v;clearTimeout(iT);iT=setTimeout(()=>{buildItem(it);select(S.sel);save()},250);return}
-  const k=el.dataset.iv;if(!k)return;if(k==='dec'||k==='dec2'){it[k]=el.value;buildItem(it);select(S.sel);save();return}
+  const k=el.dataset.iv;if(!k)return;if(k==='dec'||k==='dec2'||k==='led'||k==='ledT'){it[k]=el.value;buildItem(it);select(S.sel);save();return}
   const v=+el.value;if(isNaN(v))return;it[k]=k==='gap'?Math.max(0,v):v;place(it);planSVG();save()}
 $('editor').addEventListener('input',onEd);$('editor').addEventListener('change',e=>{if(e.target.tagName==='SELECT')onEd(e)});
 $('editor').addEventListener('click',e=>{const b=e.target.closest('[data-ed]');const it=P.items[S.sel];if(!b||!it)return;const a=b.dataset.ed;
@@ -1293,7 +1315,7 @@ async function ptRender(w,h,N){rendering=true;$('bRender').disabled=true;control
   try{say('m4','Fotorealistik render tayyorlanmoqda (birinchi marta 10–30 soniya)...');await new Promise(r=>setTimeout(r,30));if(!window.mvPathTrace)throw new Error('modul yuklanmadi');
     const sel=selBox.visible;selBox.visible=false;setFov(w/h);cam.updateMatrixWorld();const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=cam.position.y<mm(P.room.H);
     roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
-    try{out=await window.mvPathTrace({roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m4',t)})}finally{selBox.visible=sel}}
+    try{out=await window.mvPathTrace({clay:$('rstyle').value==='clay',roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m4',t)})}finally{selBox.visible=sel}}
   catch(e){console.error(e);say('m4','Fotorealistik render ishlamadi ('+(e&&e.message||e)+'). Oddiy render qilinmoqda...');out=null}
   finally{controls.enabled=true;layout();rendering=false;$('bRender').disabled=false}
   return out}
@@ -1302,7 +1324,7 @@ let rendering=false;$('bRender').onclick=async()=>{if(rendering)return;say('m4',
   const qv=$('qual').value.split(':'),big=+qv[0],N=+qv[1],mode=qv[2],fmt=$('fmt').value;let w,h;
   if(fmt==='scr'){const a=canvas.clientWidth/canvas.clientHeight;if(a>=1){w=big;h=Math.round(big/a)}else{h=big;w=Math.round(big*a)}}
   else{const [a,b]=fmt.split(':').map(Number);if(a>=b){w=big;h=Math.round(big*b/a)}else{h=big;w=Math.round(big*a/b)}}
-  lastBlob=mode==='pt'?await ptRender(w,h,N):null;if(!lastBlob)lastBlob=await hqRender(w,h,mode==='pt'?32:N||1);
+  const clayR=$('rstyle').value==='clay';lastBlob=mode==='pt'?await ptRender(w,h,N):null;if(!lastBlob&&clayR){scene.overrideMaterial=CLAYM;skyMat.visible=false}if(!lastBlob)try{lastBlob=await hqRender(w,h,mode==='pt'?32:N||1)}finally{scene.overrideMaterial=null;skyMat.visible=true;draw()}
     
   if(!lastBlob)return say('m4','Rasm tayyorlanmadi. Sifatni "Oddiy" qilib qayta urinib ko\'ring.');
   $('result').src=URL.createObjectURL(lastBlob);$('result').style.display='block';$('bSave').hidden=!dl;say('m4','Tayyor: '+w+'×'+h+'. Telefonda rasmni bosib turing va "Saqlash" yoki "Ulashish"ni tanlang.')};
@@ -1337,7 +1359,7 @@ $('bVid').onclick=async()=>{if(rendering||vprev)return;const [big,N]=$('vq').val
   say('m5','Video tayyorlanmoqda (birinchi kadrdan oldin 10–30 soniya)...');
   try{if(!window.mvPathVideo)throw new Error('render moduli yuklanmadi');setFov(w/h);const poses=vidPoses($('vcam').value,dur*fps);
     const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=true;roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
-    vidBlob=await window.mvPathVideo({roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,fps,poses,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,cancel:()=>vidCancel,progress:t=>say('m5',t)});
+    vidBlob=await window.mvPathVideo({clay:$('rstyle').value==='clay',roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,fps,poses,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,cancel:()=>vidCancel,progress:t=>say('m5',t)});
     const v=$('vres');v.src=URL.createObjectURL(vidBlob);v.style.display='block';$('bVSave').hidden=!dl;
     say('m5','Video tayyor: '+w+'×'+h+', '+dur+' soniya. Videoni bosib turing yoki "Videoni saqlash" orqali yuklab, Telegram\'da yuboring.')}
   catch(e){console.error(e);say('m5',e&&e.message==='cancel'?'Video to\'xtatildi.':'Video tayyorlanmadi: '+(e&&e.message||e))}
@@ -1393,12 +1415,14 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
     const mat=m=>{if(!m)return null;if(matC.has(m))return matC.get(m);let n=null;
       if(m===o.glowMat||m.vertexColors||m.visible===false)n=null;
       else if(m===o.glass)n=new T.MeshPhysicalMaterial({color:0xffffff,transmission:1,roughness:0,metalness:0,ior:1.05,side:T.DoubleSide});
-      else if(m.isMeshBasicMaterial){const k=m===o.lampMat?(night?10:0):m===o.ledMat?(night?6:.8):0;
+      else if(m.isMeshBasicMaterial){const k=m===o.lampMat?(night?10:0):m.userData.led?(night?12:8):m===o.ledMat?(night?6:.8):0;
         n=k?new T.MeshStandardMaterial({color:0x000000,emissive:lin(m.color),emissiveIntensity:k,roughness:1,side:T.DoubleSide}):new T.MeshStandardMaterial({color:lin(m.color),map:tex(m.map),roughness:.9,side:T.DoubleSide})}
       else if(m.isMeshStandardMaterial){const C=m.isMeshPhysicalMaterial?T.MeshPhysicalMaterial:T.MeshStandardMaterial,ce=m===o.ceilMat;
         n=new C({color:lin(m.color),roughness:m.roughness,metalness:m.metalness,map:tex(m.map),transparent:m.transparent,opacity:m.opacity,side:T.DoubleSide,emissive:ce?new T.Color(0):lin(m.emissive),emissiveIntensity:ce?0:m.emissiveIntensity})}
       else if(m.color)n=new T.MeshStandardMaterial({color:lin(m.color),map:tex(m.map),roughness:.8,side:T.DoubleSide});
-      if(n)disp.push(n);matC.set(m,n);return n};
+      if(n&&o.clay&&!(n.emissive&&n.emissive.getHex()&&n.emissiveIntensity>0)&&m!==o.glass&&!(n.transparent&&n.opacity<.9)){n.dispose();n=clayM}
+      if(n&&n!==clayM)disp.push(n);matC.set(m,n);return n};
+    const clayM=new T.MeshStandardMaterial({color:0xeceae5,roughness:.85,side:T.DoubleSide});disp.push(clayM);
     for(const root of o.roots)root.traverse(s=>{if(!s.isMesh||s.name==='blob'||!o.vis(s))return;const arr=Array.isArray(s.material),ms=arr?s.material.map(mat):mat(s.material);
       if(arr?!ms.some(Boolean):!ms)return;const sg=s.geometry;let g=new T.BufferGeometry();
       for(const k of ['position','normal','uv']){const a=sg.attributes[k];if(a&&!a.isInterleavedBufferAttribute)g.setAttribute(k,new T.BufferAttribute(a.array,a.itemSize,a.normalized))}
