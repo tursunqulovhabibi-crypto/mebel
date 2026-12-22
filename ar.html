@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"}}</script>
 <title>Mebelni xonangizda ko'ring</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -26,6 +27,7 @@ model-viewer{width:100%;height:100%;--poster-color:transparent}
 #tg{position:fixed;inset:0;z-index:60;background:rgba(18,17,16,.92);display:grid;place-items:center;padding:20px}#tg[hidden]{display:none}
 .tgc{background:var(--panel);color:var(--ink);border-radius:18px;padding:22px;max-width:420px;display:grid;gap:12px;text-align:center}.tgc b{font-size:22px;line-height:1.15}.tgc p{margin:0;color:var(--mute)}
 .tgb{display:flex;align-items:center;justify-content:center;min-height:58px;border-radius:14px;background:var(--oak);color:#fff;font-weight:800;font-size:18px;text-decoration:none}
+.tgh{background:#f6e3cc;color:#3b2a19;border-radius:12px;padding:10px 12px;font-size:15px;text-align:start;position:relative}.tgh .arr{position:fixed;top:6px;right:14px;font-size:44px;color:#fff;text-shadow:0 2px 6px #000;animation:bob 1s ease-in-out infinite alternate}@keyframes bob{to{transform:translate(4px,-6px)}}
 #tgSkip{border:0;background:none;color:var(--mute);font:600 15px Onest,system-ui,sans-serif;min-height:44px;cursor:pointer}
 .go{outline:4px solid var(--oak);outline-offset:3px}
 #xr{position:fixed;inset:0;z-index:50;touch-action:none;display:flex;flex-direction:column;justify-content:space-between;padding:14px;padding-bottom:max(14px,env(safe-area-inset-bottom));font-family:Onest,system-ui,sans-serif}
@@ -56,7 +58,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
   </model-viewer>
   <div class="state" id="state">Yuklanmoqda...</div>
 </div>
-<div id="tg" hidden><div class="tgc"><b id="tgT">Mebel loyihasi</b><p>Mebelni o'z xonangizda ko'rish uchun quyidagi tugmani bosing. Sahifa brauzerda ochiladi, u yerda "Xonamda ko'rish"ni bosasiz.</p><a id="tgGo" class="tgb">Xonamda ko'rish uchun ochish</a><button id="tgSkip">Faqat 3D ko'rish</button></div></div>
+<div id="tg" hidden><div class="tgc"><b id="tgT">Mebel loyihasi</b><p>Mebelni o'z xonangizda ko'rish uchun quyidagi tugmani bosing. Sahifa brauzerda ochiladi, u yerda "Xonamda ko'rish"ni bosasiz.</p><a id="tgGo" class="tgb">Xonamda ko'rish uchun ochish</a><div class="tgh" id="tgHint" hidden>Ochilmadimi? Telegram oynasining <b>yuqori o'ng burchagidagi ⋮</b> (yoki ···) tugmasini bosing va <b>"Brauzerda ochish"</b>ni tanlang.<span class="arr">↗</span></div><button id="tgSkip">Faqat 3D ko'rish</button></div></div>
 <div id="xr" hidden>
   <div class="xtop"><button id="xDoors" hidden>Hammasini ochish</button><button id="xExit">✕ Chiqish</button></div>
   <div class="xmsg" id="xMsg">Bir barmoq bilan suring, ikki barmoq bilan buring. Eshik yoki tortmaga bir teging — ochiladi</div>
@@ -79,9 +81,10 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
 <script type="module">
 {
-const $=i=>document.getElementById(i),id=(location.hash.slice(1)||new URLSearchParams(location.search).get('id')||'').replace(/[^a-z0-9]/gi,''),mv=$('mv');
+const TW=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;if(TW){try{TW.ready();TW.expand()}catch(e){}}
+const $=i=>document.getElementById(i),id=(location.hash.slice(1)||new URLSearchParams(location.search).get('id')||(TW&&TW.initDataUnsafe&&TW.initDataUnsafe.start_param)||'').replace(/[^a-z0-9]/gi,''),mv=$('mv');
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ua=navigator.userAgent,inTg=/Telegram/i.test(ua)||!!window.TelegramWebviewProxy||/; wv\)/.test(ua)||/(FBAN|FBAV|Instagram|Line\/)/.test(ua),isAnd=/Android/i.test(ua),isIOS=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+const ua=navigator.userAgent,inTg=!!TW||/Telegram/i.test(ua)||!!window.TelegramWebviewProxy||/; wv\)/.test(ua)||/(FBAN|FBAV|Instagram|Line\/)/.test(ua),isAnd=/Android/i.test(ua),isIOS=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
 const here=location.href,base=here.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
 async function start(){
   if(!id){$('state').textContent='Havola noto\'g\'ri: loyiha raqami yo\'q.';return}
@@ -107,7 +110,9 @@ async function start(){
   {const arb=$('arb');if(isAnd&&$('wx')){arb.hidden=false;arb.onclick=e=>{e.preventDefault();$('wx').click()}}
    else if(isIOS&&meta.usdz){arb.hidden=false;arb.onclick=e=>{e.preventDefault();const a=document.querySelector('#acts a[rel=ar]');if(a)a.click()}}}
   if(inTg&&(isAnd||isIOS)){const ext=isAnd?'intent://'+base.replace(/^https?:\/\//,'')+'ar.html?id='+id+'&ar=1#Intent;scheme=https;package=com.android.chrome;end':'x-safari-'+base+'ar.html?id='+id+'&ar=1';
-    $('tgT').textContent=meta.name||'Mebel loyihasi';$('tgGo').href=ext;$('tg').hidden=false;$('tgSkip').onclick=()=>{$('tg').hidden=true}}
+    const httpsUrl=base+'ar.html?id='+id+'&ar=1';$('tgT').textContent=meta.name||'Mebel loyihasi';$('tgGo').href=TW?'#':ext;$('tg').hidden=false;$('tgSkip').onclick=()=>{$('tg').hidden=true};
+    $('tgGo').addEventListener('click',e=>{if(TW){e.preventDefault();try{TW.openLink(httpsUrl,{try_browser:'chrome',try_instant_view:false})}catch(err){location.href=ext}}
+      setTimeout(()=>{if(document.visibilityState==='visible')$('tgHint').hidden=false},1800)})}
   if(new URLSearchParams(location.search).get('ar')==='1'){const b=$('wx')||document.querySelector('#acts a.main');if(b){b.classList.add('go');b.scrollIntoView({block:'center'})}$('note').textContent='Endi "Xonamda ko\'rish" tugmasini bosing.'}
   const wx=$('wx');if(wx)wx.onclick=async e=>{e.preventDefault();
     try{for(let i=0;i<50&&!window.startAR;i++)await new Promise(r=>setTimeout(r,100));if(!window.startAR)throw new Error('mod');await window.startAR(glb);return}

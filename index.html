@@ -304,6 +304,9 @@ input[type=file]{display:none}
         <label class="f">Repozitoriy nomi<input id="ghRepo" placeholder="mebel" autocomplete="off"></label>
         <label class="f">Token (faqat shu repozitoriy, Contents: Read and write)<input id="ghTok" type="password" autocomplete="off"></label>
         <p class="small">Token faqat shu kompyuter brauzerida saqlanadi va faqat GitHub'ga yuboriladi.</p>
+        <label class="f">Telegram bot nomi (ixtiyoriy, @siz)<input id="tgBot" placeholder="mebel_ar_bot" autocomplete="off"></label>
+        <label class="f">Mini App qisqa nomi (ixtiyoriy)<input id="tgApp" placeholder="ar" autocomplete="off"></label>
+        <p class="small">Bot va Mini App sozlansa, mijoz Telegram'dagi havoladan bir bosishda Chrome'ga o'tadi.</p>
         <div class="row"><button class="btn sm main" id="bARsave">Saqlash</button></div>
       </div>
       <div class="msg" id="m6"></div>
@@ -1348,8 +1351,8 @@ if(window.claude&&window.claude.standalone){$('arBox').hidden=false;
     let sha;const g=await fetch(url,{headers:h,cache:'no-store'});if(g.ok)sha=(await g.json()).sha;
     const r=await fetch(url,{method:'PUT',headers:h,body:JSON.stringify({message:msg,content:b64,sha})});
     if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(r.status===401||r.status===403?'token noto\'g\'ri yoki ruxsati yetmaydi':r.status===404?'repozitoriy topilmadi (nom va tokenni tekshiring)':'GitHub xatosi '+r.status+' '+(e.message||''))}}
-  $('bARset').onclick=()=>{const c=ghCfg();$('ghUser').value=c.user||'';$('ghRepo').value=c.repo||'';$('ghTok').value=c.token||'';$('arSet').hidden=!$('arSet').hidden};
-  $('bARsave').onclick=()=>{try{localStorage.setItem(GHK,JSON.stringify({user:$('ghUser').value.trim(),repo:$('ghRepo').value.trim(),token:$('ghTok').value.trim()}))}catch(e){}$('arSet').hidden=true;say('m6','Sozlamalar saqlandi.')};
+  $('bARset').onclick=()=>{const c=ghCfg();$('ghUser').value=c.user||'';$('ghRepo').value=c.repo||'';$('ghTok').value=c.token||'';$('tgBot').value=c.bot||'';$('tgApp').value=c.app||'';$('arSet').hidden=!$('arSet').hidden};
+  $('bARsave').onclick=()=>{try{localStorage.setItem(GHK,JSON.stringify({user:$('ghUser').value.trim(),repo:$('ghRepo').value.trim(),token:$('ghTok').value.trim(),bot:$('tgBot').value.trim().replace(/^@/,''),app:$('tgApp').value.trim()}))}catch(e){}$('arSet').hidden=true;say('m6','Sozlamalar saqlandi.')};
   $('bAR').onclick=async()=>{const c=ghCfg();if(!c.user||!c.repo||!c.token){$('arSet').hidden=false;return say('m6','Avval GitHub sozlamalarini kiriting.')}
     if(!P.items.some(t=>t.inner))return say('m6','Xonada hali mebel yo\'q.');if(!window.mvExportGLB)return say('m6','3D eksport moduli yuklanmadi, sahifani yangilang.');
     if($('bAR').disabled)return;$('bAR').disabled=true;try{say('m6','3D fayl tayyorlanmoqda...');itemsG.updateMatrixWorld(true);
@@ -1360,7 +1363,7 @@ if(window.claude&&window.claude.standalone){$('arBox').hidden=false;
       const meta={name,created:new Date().toISOString(),items:P.items.filter(t=>t.inner).map(it=>{const s=itemBox(it).getSize(new THREE.Vector3());return{n:it.name||(MODS[it.type]||{}).n||'Modul',d:[s.x,s.y,s.z].map(v=>Math.round(v*1000))}})};
       say('m6','Saytga yuklanmoqda ('+(glb.byteLength/1048576).toFixed(1)+' MB)...');
       await ghPut(c,'ar/'+id+'.glb',glb,'AR: '+name);if(usdz){say('m6','iPhone fayli yuklanmoqda...');await ghPut(c,'ar/'+id+'.usdz',usdz,'AR: '+name);meta.usdz=1}await ghPut(c,'ar/'+id+'.json',new TextEncoder().encode(JSON.stringify(meta)),'AR: '+name);
-      const base=location.hostname.endsWith('github.io')?location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,''):'https://'+c.user+'.github.io/'+c.repo+'/',link=base+'ar.html#'+id;
+      const base=location.hostname.endsWith('github.io')?location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,''):'https://'+c.user+'.github.io/'+c.repo+'/',link=(c.bot&&c.app)?'https://t.me/'+encodeURIComponent(c.bot)+'/'+encodeURIComponent(c.app)+'?startapp='+id:base+'ar.html#'+id;
       $('arOut').innerHTML=`<div class="card"><b>${escH(name)}</b><input class="sel" readonly id="arLink" value="${escH(link)}" aria-label="AR havola"><div class="row"><button class="btn sm" id="bARcopy">Nusxa olish</button><a class="btn sm main" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(name+' — mebelni o\'z xonangizda ko\'ring')}">Telegram'da yuborish</a></div><p class="small">Sayt yangilanishi uchun 1–2 daqiqa kerak, shundan keyin havola ishlaydi.</p></div>`;
       say('m6','AR havola tayyor.')}
     catch(e){console.error(e);say('m6','Bo\'lmadi: '+(e&&e.message||e))}finally{$('bAR').disabled=false}};
