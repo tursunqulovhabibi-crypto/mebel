@@ -1353,7 +1353,10 @@ if(window.claude&&window.claude.standalone){$('arBox').hidden=false;
   $('bAR').onclick=async()=>{const c=ghCfg();if(!c.user||!c.repo||!c.token){$('arSet').hidden=false;return say('m6','Avval GitHub sozlamalarini kiriting.')}
     if(!P.items.some(t=>t.inner))return say('m6','Xonada hali mebel yo\'q.');if(!window.mvExportGLB)return say('m6','3D eksport moduli yuklanmadi, sahifani yangilang.');
     if($('bAR').disabled)return;$('bAR').disabled=true;try{say('m6','3D fayl tayyorlanmoqda...');itemsG.updateMatrixWorld(true);
-      const eo={roots:[itemsG],vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass},glb=await window.mvExportGLB(eo);let usdz=null;try{usdz=await window.mvExportGLB(Object.assign({format:'usdz'},eo))}catch(e){console.warn('USDZ',e)}const id=Math.random().toString(36).slice(2,10),name=($('arName').value.trim()||'Mebel loyihasi').slice(0,80);
+      const ops_=opsIn(itemsG),was_=ops_.map(x=>x.userData.op.c);ops_.forEach(x=>{x.userData.op.c=0;applyOp(x)});itemsG.updateMatrixWorld(true);
+      const eo={roots:[itemsG],vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass};let glb,usdz=null;
+      try{glb=await window.mvExportGLB(eo);try{usdz=await window.mvExportGLB(Object.assign({format:'usdz'},eo))}catch(e){console.warn('USDZ',e)}}
+      finally{ops_.forEach((x,i)=>{x.userData.op.c=was_[i];applyOp(x)});itemsG.updateMatrixWorld(true);draw()}const id=Math.random().toString(36).slice(2,10),name=($('arName').value.trim()||'Mebel loyihasi').slice(0,80);
       const meta={name,created:new Date().toISOString(),items:P.items.filter(t=>t.inner).map(it=>{const s=itemBox(it).getSize(new THREE.Vector3());return{n:it.name||(MODS[it.type]||{}).n||'Modul',d:[s.x,s.y,s.z].map(v=>Math.round(v*1000))}})};
       say('m6','Saytga yuklanmoqda ('+(glb.byteLength/1048576).toFixed(1)+' MB)...');
       await ghPut(c,'ar/'+id+'.glb',glb,'AR: '+name);if(usdz){say('m6','iPhone fayli yuklanmoqda...');await ghPut(c,'ar/'+id+'.usdz',usdz,'AR: '+name);meta.usdz=1}await ghPut(c,'ar/'+id+'.json',new TextEncoder().encode(JSON.stringify(meta)),'AR: '+name);
@@ -1439,15 +1442,24 @@ window.mvExportGLB=async function(o){const [T]=await libs(),usdz=o.format==='usd
     else if(m.isMeshStandardMaterial)n=new T.MeshStandardMaterial({color:lin(m.color),roughness:m.roughness,metalness:m.metalness,map:tex(m.map),transparent:m.transparent&&m.opacity<.99,opacity:m.opacity,side:m.side===2?T.DoubleSide:T.FrontSide});
     else if(m.color)n=new T.MeshStandardMaterial({color:lin(m.color),map:tex(m.map),roughness:.8});
     matC.set(m,n);return n};
+  const opG=new Map(),opOf=s=>{let p=s.parent;while(p&&!o.roots.includes(p)){if(p.userData&&p.userData.op)return p;p=p.parent}return null};
+  const grp=A=>{if(opG.has(A))return opG.get(A);const g=new T.Group();g.name='op'+opG.size;new T.Matrix4().fromArray(A.matrixWorld.elements).decompose(g.position,g.quaternion,g.scale);root.add(g);opG.set(A,g);return g};
   for(const r of o.roots)r.traverse(s=>{if(!s.isMesh||s.name==='blob'||!o.vis(s))return;const arr=Array.isArray(s.material),src=arr?s.material:[s.material],ms=src.map(mat);if(!ms.some(Boolean))return;
     const sg=s.geometry,g=new T.BufferGeometry();for(const k of ['position','normal','uv']){const a=sg.attributes[k];if(a&&!a.isInterleavedBufferAttribute)g.setAttribute(k,new T.BufferAttribute(a.array.slice(),a.itemSize,a.normalized))}
     if(!g.attributes.position)return;if(sg.index)g.setIndex(new T.BufferAttribute(sg.index.array.slice(),1));if(!g.attributes.normal)g.computeVertexNormals();
     const mp=src.find(x=>x&&x.map);if(mp&&g.attributes.uv){const uv=g.attributes.uv,rp=mp.map.repeat,of=mp.map.offset;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*rp.x+of.x,uv.getY(i)*rp.y+of.y)}
     let mm=ms;if(arr){const fb=ms.find(Boolean);mm=ms.map(x=>x||fb);if(sg.groups.length&&!usdz)sg.groups.forEach(gr=>g.addGroup(gr.start,gr.count,gr.materialIndex));else mm=fb}else mm=ms[0];
-    const n=new T.Mesh(g,mm);n.matrixAutoUpdate=false;n.matrix.fromArray(s.matrixWorld.elements);n.matrix.decompose(n.position,n.quaternion,n.scale);n.matrixAutoUpdate=true;root.add(n)});
+    const n=new T.Mesh(g,mm),A=opOf(s),mw=new T.Matrix4().fromArray(s.matrixWorld.elements);
+    if(A){const aw=new T.Matrix4().fromArray(A.matrixWorld.elements);mw.premultiply(aw.invert());mw.decompose(n.position,n.quaternion,n.scale);grp(A).add(n)}else{mw.decompose(n.position,n.quaternion,n.scale);root.add(n)}});
+  const tracks=[];if(!usdz)opG.forEach((g,A)=>{const op=A.userData.op,pw=new T.Matrix4().fromArray(A.parent.matrixWorld.elements);
+    if(op.ang){const m=pw.clone().multiply(new T.Matrix4().compose(new T.Vector3(A.position.x,A.position.y,A.position.z),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),op.ang),new T.Vector3(A.scale.x,A.scale.y,A.scale.z)));
+      const p1=new T.Vector3(),q1=new T.Quaternion(),s1=new T.Vector3();m.decompose(p1,q1,s1);if(g.quaternion.dot(q1)<0)q1.set(-q1.x,-q1.y,-q1.z,-q1.w);
+      tracks.push(new T.QuaternionKeyframeTrack(g.name+'.quaternion',[0,1],[...g.quaternion.toArray(),...q1.toArray()]))}
+    if(op.v){const p1=new T.Vector3(op.base.x+op.v.x,op.base.y+op.v.y,op.base.z+op.v.z).applyMatrix4(pw);tracks.push(new T.VectorKeyframeTrack(g.name+'.position',[0,1],[...g.position.toArray(),...p1.toArray()]))}});
+  const clips=tracks.length?[new T.AnimationClip('Ochish',1,tracks)]:[];
   if(!root.children.length)throw new Error('eksport qilinadigan mebel topilmadi');
   scene.updateMatrixWorld(true);const b=new T.Box3().setFromObject(root),cx=(b.min.x+b.max.x)/2,cz=(b.min.z+b.max.z)/2;root.position.set(-cx,-b.min.y,-cz);scene.updateMatrixWorld(true);
-  const out=usdz?await new USDZExporter().parse(scene,{quickLookCompatible:true,maxTextureSize:2048}):await new GLTFExporter().parseAsync(scene,{binary:true,maxTextureSize:2048,onlyVisible:true});
+  const out=usdz?await new USDZExporter().parse(scene,{quickLookCompatible:true,maxTextureSize:2048}):await new GLTFExporter().parseAsync(scene,{binary:true,maxTextureSize:2048,onlyVisible:true,animations:clips});
   root.traverse(x=>{if(x.geometry)x.geometry.dispose()});texC.forEach(t=>t.dispose());matC.forEach(m=>m&&m.dispose());return out};
 window.mvPathVideo=async function(o){let MX;try{MX=await import('mp4-muxer')}catch(e){throw new Error('video kutubxonasi yuklanmadi')}
   if(!window.VideoEncoder)throw new Error('bu brauzer video yozolmaydi. Kompyuterda Chrome yoki Edge\'ning yangi versiyasidan foydalaning');

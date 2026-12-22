@@ -21,6 +21,7 @@ header p{margin:4px 0 0;color:#b9ae9f;font-size:14px}
 .stage{position:relative;background:linear-gradient(#e9e3d8,#d8cfc1);height:62vh;min-height:340px}
 model-viewer{width:100%;height:100%;--poster-color:transparent}
 #arb{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);border:0;border-radius:999px;background:var(--oak);color:#fff;font:700 18px Onest,system-ui,sans-serif;padding:0 26px;min-height:56px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;white-space:nowrap}
+.doorbtn{position:absolute;left:50%;top:14px;transform:translateX(-50%);border:0;border-radius:999px;background:rgba(18,17,16,.82);color:#fff;font:700 16px Onest,system-ui,sans-serif;padding:0 20px;min-height:48px;cursor:pointer;white-space:nowrap}
 .state{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#3a332b;font-size:15px}
 .state:empty{display:none}
 main{padding:16px;max-width:720px;margin:0 auto}
@@ -39,6 +40,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 0;border
 <div class="stage">
   <model-viewer id="mv" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed" ar-placement="floor" xr-environment camera-controls touch-action="pan-y" shadow-intensity="1.1" shadow-softness="0.9" environment-image="neutral" exposure="1.05" camera-orbit="25deg 70deg auto" alt="Mebel 3D modeli">
     <button slot="ar-button" id="arb">Xonamda ko'rish</button>
+    <button id="doors" class="doorbtn" hidden>Eshiklarni ochish</button>
   </model-viewer>
   <div class="state" id="state">Yuklanmoqda...</div>
 </div>
@@ -93,7 +95,9 @@ async function start(){
   if(inTg)$('note').textContent=isIOS?'Telegram ichida AR ochilmasa, "Safari\'da ochish" tugmasini bosing.':isAnd?'Telegram ichida AR ochilmasa, "Chrome\'da ochish" tugmasini bosing.':'';
   $('state').textContent='3D model yuklanmoqda...';
   mv.addEventListener('progress',e=>{const p=Math.round(e.detail.totalProgress*100);if(p<100)$('state').textContent='3D model yuklanmoqda: '+p+'%'});
-  mv.addEventListener('load',()=>{$('state').textContent='';
+  let opened=false;const db=$('doors');db.addEventListener('beforexrselect',e=>e.preventDefault());
+  db.onclick=e=>{e.stopPropagation();opened=!opened;mv.timeScale=opened?1:-1;mv.currentTime=opened?0:mv.duration;mv.play({repetitions:1});db.textContent=opened?'Eshiklarni yopish':'Eshiklarni ochish'};
+  mv.addEventListener('load',()=>{$('state').textContent='';if(mv.availableAnimations.includes('Ochish')){mv.animationName='Ochish';mv.currentTime=0;mv.pause();db.hidden=false}
     if(!mv.canActivateAR){$('arb').hidden=true;if(!isAnd&&!isIOS)$('note').textContent=inTg?'Telegram ichida AR ochilmadi. Yuqoridagi ⋮ (yoki ···) tugmasini bosib, "Brauzerda ochish"ni tanlang.':'Bu telefon yoki brauzer AR\'ni qo\'llamaydi. Modelni barmoq bilan aylantirib ko\'rishingiz mumkin. Android\'da Chrome, iPhone\'da Safari orqali oching.'}});
   mv.addEventListener('error',()=>{$('state').textContent='Modelni ochib bo\'lmadi. Internetni tekshirib, sahifani yangilang.'});
   mv.addEventListener('ar-status',e=>{if(e.detail.status==='failed')$('note').textContent='AR ishga tushmadi. Android\'da "Google Play Services for AR" o\'rnatilganini tekshiring yoki havolani Chrome\'da oching.'});
