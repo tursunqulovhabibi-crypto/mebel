@@ -301,7 +301,8 @@ input[type=file]{display:none}
       <div id="turPts"></div>
       <div class="row"><button class="btn sm" id="turAdd">+ Hozirgi joyni qo'shish</button></div>
       <label class="f">Panorama sifati<select id="turQ"><option value="4096:120" selected>Yuqori (4K)</option><option value="6144:200">Eng yuqori (6K)</option><option value="2048:40">Sinov (tez, past sifat)</option></select></label>
-      <p class="small">Bitta 4K panorama kompyuterda taxminan 1–4 daqiqa, 6K — 3–10 daqiqa oladi.</p>
+      <label class="check"><input type="checkbox" id="turDoors" checked> Turda mebel eshiklarini ochib ko'rish imkoniyati</label>
+      <p class="small">Har bir eshikli mebel uchun qo'shimcha panorama tayyorlanadi (vaqt shunga ko'payadi). Bitta 4K panorama kompyuterda taxminan 1–2 daqiqa, 6K — 3–4 daqiqa oladi.</p>
       <div class="row"><button class="btn main" id="turGo">360° turni yaratish</button></div>
       <div class="msg" id="m7"></div>
       <div id="turOut"></div>
@@ -1412,10 +1413,24 @@ if(window.claude&&window.claude.standalone){$('arBox').hidden=false;
     const pts=P.tour.length?P.tour:[{n:'Xona markazi',x:mm(P.room.W)/2,z:mm(P.room.L)/2}],q=$('turQ').value.split(':').map(Number);
     rendering=true;$('turGo').disabled=true;controls.enabled=false;const sel=selBox.visible;selBox.visible=false;let wl=null;try{wl=navigator.wakeLock&&await navigator.wakeLock.request('screen')}catch(e){}
     try{const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=true;roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
-      const blobs=await window.mvPano({roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w:q[0],h:q[0]/2,N:q[1],points:pts.map(t=>new THREE.Vector3(+t.x,P.camH,+t.z)),vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m7',t)});
+      const V3=pts.map(t=>new THREE.Vector3(+t.x,P.camH,+t.z)),eo={roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w:q[0],h:q[0]/2,N:q[1],points:V3,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass};
+      const allOps=opsIn(itemsG),was=allOps.map(x=>x.userData.op.c),setOps=f=>{allOps.forEach(x=>{x.userData.op.c=f(x)?1:0;applyOp(x)});itemsG.updateMatrixWorld(true)};
+      const dIt=$('turDoors').checked?P.items.filter(it=>it.inner&&opsIn(it.inner).length):[],vars=[];let blobs;
+      try{setOps(()=>false);const tot=1+dIt.length+(dIt.length>1?1:0);
+        blobs=await window.mvPano({...eo,progress:t=>say('m7',(tot>1?'Asosiy (1/'+tot+'): ':'')+t)});
+        for(let k=0;k<dIt.length;k++){const it=dIt[k],own=new Set(opsIn(it.inner));setOps(x=>own.has(x));
+          const nm=it.name||(MODS[it.type]||{}).n||'Mebel';vars.push({n:nm,it,b:await window.mvPano({...eo,fixedExp:blobs.exp,progress:t=>say('m7','"'+nm+'" ochiq ('+(k+2)+'/'+tot+'): '+t)})})}
+        if(dIt.length>1){setOps(()=>true);vars.push({all:1,n:'Hammasi',b:await window.mvPano({...eo,fixedExp:blobs.exp,progress:t=>say('m7','Hammasi ochiq ('+tot+'/'+tot+'): '+t)})})}}
+      finally{allOps.forEach((x,i)=>{x.userData.op.c=was[i];applyOp(x)});itemsG.updateMatrixWorld(true);draw()}
       const id=Math.random().toString(36).slice(2,10),name=($('turName').value.trim()||'360° tur').slice(0,80);
-      for(let i=0;i<blobs.length;i++){say('m7','Saytga yuklanmoqda: '+(i+1)+'/'+blobs.length+' ('+(blobs[i].full.size/1048576).toFixed(1)+' MB)...');await ghPut(c,'tur/'+id+'/p'+i+'.jpg',blobs[i].full,'Tur: '+name);await ghPut(c,'tur/'+id+'/p'+i+'_s.jpg',blobs[i].thumb,'Tur: '+name)}
-      const meta={name,created:new Date().toISOString(),h:P.camH,pts:pts.map((t,i)=>({n:t.n,x:+t.x,z:+t.z,f:'p'+i+'.jpg',s:'p'+i+'_s.jpg'}))};
+      const D=Math.PI/180,box=(pi,it)=>{const P0=V3[pi],b=itemBox(it),cs=[];for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])cs.push(new THREE.Vector3(x,y,z).sub(P0).normalize());
+        const cc=b.getCenter(new THREE.Vector3()).sub(P0).normalize(),lc=Math.atan2(cc.z,cc.x)/D;let l0=0,l1=0,a0=90,a1=-90;
+        cs.forEach(d=>{let dl=Math.atan2(d.z,d.x)/D-lc;dl=((dl+540)%360)-180;l0=Math.min(l0,dl);l1=Math.max(l1,dl);const a=Math.asin(Math.max(-1,Math.min(1,d.y)))/D;a0=Math.min(a0,a);a1=Math.max(a1,a)});
+        return{lc:+lc.toFixed(2),l0:+l0.toFixed(2),l1:+l1.toFixed(2),a0:+a0.toFixed(2),a1:+a1.toFixed(2)}};
+      const nUp=blobs.length*2+vars.length*blobs.length;let up=0;const put=async(path,bl)=>{say('m7','Saytga yuklanmoqda: '+(++up)+'/'+nUp+' ('+(bl.size/1048576).toFixed(1)+' MB)...');await ghPut(c,path,bl,'Tur: '+name)};
+      for(let i=0;i<blobs.length;i++){await put('tur/'+id+'/p'+i+'.jpg',blobs[i].full);await put('tur/'+id+'/p'+i+'_s.jpg',blobs[i].thumb)}
+      for(let k=0;k<vars.length;k++)for(let i=0;i<blobs.length;i++)await put('tur/'+id+'/p'+i+'_'+(vars[k].all?'all':'v'+k)+'.jpg',vars[k].b[i].full);
+      const meta={name,created:new Date().toISOString(),h:P.camH,pts:pts.map((t,i)=>({n:t.n,x:+t.x,z:+t.z,f:'p'+i+'.jpg',s:'p'+i+'_s.jpg',v:vars.filter(v=>!v.all).map((v,k)=>Object.assign({n:v.n,f:'p'+i+'_v'+k+'.jpg'},box(i,v.it))),all:vars.some(v=>v.all)?'p'+i+'_all.jpg':''}))};
       await ghPut(c,'tur/'+id+'.json',new TextEncoder().encode(JSON.stringify(meta)),'Tur: '+name);
       const base=location.hostname.endsWith('github.io')?location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,''):'https://'+c.user+'.github.io/'+c.repo+'/',link=(c.bot&&c.app)?'https://t.me/'+encodeURIComponent(c.bot)+'/'+encodeURIComponent(c.app)+'?startapp=t_'+id:base+'tur.html?id='+id;
       $('turOut').innerHTML=`<div class="card"><b>${escH(name)}</b><input class="sel" readonly id="turLink" value="${escH(link)}" aria-label="360 tur havolasi"><div class="row"><button class="btn sm" id="bTurCopy">Nusxa olish</button><a class="btn sm main" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(name+' — 360° virtual tur')}">Telegram'da yuborish</a></div><p class="small">Sayt yangilanishi uchun 1–2 daqiqa kerak.</p></div>`;
@@ -1507,7 +1522,7 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
       R2.setRenderTarget(rtI);qI.render(R2);R2.setRenderTarget(null);R2.clear();qF.render(R2);await sync()}
     const meas=()=>{const s=document.createElement('canvas');s.width=96;s.height=Math.max(1,Math.round(96*h/w));const x=s.getContext('2d',{willReadFrequently:true});x.drawImage(cv,0,0,s.width,s.height);
       const d=x.getImageData(0,0,s.width,s.height).data;let m=0;for(let i=0;i<d.length;i+=4)m+=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;return m/(d.length/4)};
-    let exp=null;R2.toneMappingExposure=1;
+    let exp=o.fixedExp||null;R2.toneMappingExposure=exp||1;
     const gl=R2.getContext();let lost=false;cv.addEventListener('webglcontextlost',e=>{lost=true;e.preventDefault()});
     async function sync(){if(lost||gl.isContextLost())throw new Error('videokarta ulanishi uzildi. Sahifani yangilab, sifatni bir pog\'ona pasaytirib qayta urinib ko\'ring');
       const fs=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();if(!fs){await tick();return}
@@ -1518,7 +1533,7 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
         exp*=o.exp||1;R2.toneMappingExposure=exp;pt.reset();pt.renderSample();await sync()}
       while(pt.samples<N){pt.renderSample();await sync();if(prog)prog(Math.min(1,pt.samples/N));if(o.cancel&&o.cancel())throw new Error('cancel')}
       await finalPass();return cv}
-    return{frame,canvas:cv,dispose}}
+    return{frame,canvas:cv,dispose,getExp:()=>exp}}
   catch(e){dispose();throw e}}
 window.mvPathTrace=async function(o){const s=await session(o);
   try{o.progress('Sahna tayyorlandi, render boshlanmoqda...');const t0=performance.now();let last=0;
@@ -1578,7 +1593,7 @@ window.mvPano=async function(o){const [T]=await libs(),W=o.w,H=W/2,S=Math.ceil(W
       cx.putImageData(img,0,0);const full=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));
       const sm=document.createElement('canvas');sm.width=512;sm.height=256;sm.getContext('2d').drawImage(cv,0,0,512,256);const thumb=await new Promise(r=>sm.toBlob(r,'image/jpeg',.82));
       cv.width=cv.height=1;out.push({full,thumb})}
-    return out}
+    out.exp=s.getExp();return out}
   finally{s.dispose()}};
 window.mvPathVideo=async function(o){let MX;try{MX=await import('mp4-muxer')}catch(e){throw new Error('video kutubxonasi yuklanmadi')}
   if(!window.VideoEncoder)throw new Error('bu brauzer video yozolmaydi. Kompyuterda Chrome yoki Edge\'ning yangi versiyasidan foydalaning');

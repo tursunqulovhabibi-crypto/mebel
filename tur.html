@@ -25,6 +25,8 @@ canvas{display:block;touch-action:none;position:fixed;inset:0;width:100%;height:
 .strip:empty{display:none}
 .strip button{flex:none;scroll-snap-align:start;width:104px;height:68px;border-radius:12px;border:2px solid rgba(255,255,255,.35);background:#222 center/300% 100% no-repeat;color:#fff;font:600 12px Onest,system-ui,sans-serif;display:flex;align-items:flex-end;padding:4px 6px;text-shadow:0 1px 3px #000;cursor:pointer}
 .strip button[aria-pressed=true]{border-color:#c4772a;box-shadow:0 0 0 2px #c4772a}
+.dv{position:fixed;left:0;top:0;transform:translate(-50%,-50%);border:0;border-radius:999px;background:rgba(255,255,255,.88);color:#1d1b18;font:700 13px Onest,system-ui,sans-serif;padding:7px 12px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35);white-space:nowrap}
+.dv[aria-pressed=true]{background:#c4772a;color:#fff}
 #fade{position:fixed;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .4s}
 #msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:15px;max-width:86%;line-height:1.5}
 #msg:empty{display:none}
@@ -36,9 +38,9 @@ canvas{display:block;touch-action:none;position:fixed;inset:0;width:100%;height:
 <div id="fade"></div>
 <div id="msg">Yuklanmoqda...</div>
 <header class="top"><div><b id="ttl">360° virtual tur</b><small id="sub"></small></div>
-  <div class="btns"><button id="bGyro" aria-pressed="false" aria-label="Telefonni burib ko'rish" title="Telefonni burib ko'rish">📱</button><button id="bFull" aria-label="To'liq ekran" title="To'liq ekran">⛶</button></div></header>
-<div id="hs"></div>
-<div id="hint">Barmoq bilan aylantiring · 📱 telefonni burib qarang</div>
+  <div class="btns"><button id="bDoors" hidden aria-pressed="false" aria-label="Hamma eshiklarni ochish" title="Hamma eshiklarni ochish">🚪</button><button id="bGyro" aria-pressed="false" aria-label="Telefonni burib ko'rish" title="Telefonni burib ko'rish">📱</button><button id="bFull" aria-label="To'liq ekran" title="To'liq ekran">⛶</button></div></header>
+<div id="hs"></div><div id="dvs"></div>
+<div id="hint">Barmoq bilan aylantiring · 📱 telefonni burib qarang · mebeldagi "Ochish"ni bosing</div>
 <nav class="strip" id="strip"></nav>
 <script type="module">
 import * as THREE from 'three';
@@ -51,21 +53,36 @@ const id=ok(qs.get('id'))||ok(sp.replace(/^t_/,''));
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.outputColorSpace=THREE.SRGBColorSpace;
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(75,1,.1,100);
+const panoMat=new THREE.ShaderMaterial({uniforms:{a:{value:null},b:{value:null},t:{value:0}},side:THREE.BackSide,depthWrite:false,toneMapped:false,
+  vertexShader:'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`uniform sampler2D a,b;uniform float t;varying vec3 vD;
+  void main(){vec3 d=normalize(vD);vec2 uv=vec2(atan(d.z,d.x)*0.15915494+.5,asin(clamp(d.y,-1.,1.))*0.31830989+.5);gl_FragColor=mix(texture2D(a,uv),texture2D(b,uv),t);
+  #include <colorspace_fragment>
+  }`});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(50,64,32),panoMat));let showF='',fadeA=null;
 let lon=0,lat=0,fov=75,auto=true,gyro=false,yawOff=0,meta=null,cur=-1,needs=true;const texC=new Map(),maxT=renderer.capabilities.maxTextureSize||4096;
 function size(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=fov;cam.updateProjectionMatrix();needs=true}
 addEventListener('resize',size);size();
 const dirOf=(lo,la)=>{const p=THREE.MathUtils.degToRad(90-la),t=THREE.MathUtils.degToRad(lo);return new THREE.Vector3(Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t))};
 async function loadTex(f){if(texC.has(f))return texC.get(f);const pr=(async()=>{const img=new Image();img.crossOrigin='anonymous';img.src='tur/'+id+'/'+f;await img.decode();
     let src=img;if(img.naturalWidth>maxT){const cv=document.createElement('canvas');cv.width=maxT;cv.height=maxT/2;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);src=cv}
-    const t=new THREE.Texture(src);t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t})();texC.set(f,pr);return pr}
+    const t=new THREE.Texture(src);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=false;t.minFilter=THREE.LinearFilter;t.needsUpdate=true;return t})();texC.set(f,pr);return pr}
+function show(tex,f,anim){showF=f;if(!anim||!panoMat.uniforms.a.value){panoMat.uniforms.a.value=tex;panoMat.uniforms.b.value=tex;panoMat.uniforms.t.value=0;needs=true;return}
+  panoMat.uniforms.b.value=tex;fadeA={t0:performance.now()}}
 const posOf=p=>new THREE.Vector3(p.x,meta.h||1.6,p.z);
 async function go(i,fromDir){if(i===cur)return;$('fade').style.opacity=1;if(cur>=0)$('msg').textContent='Yuklanmoqda...';await new Promise(r=>setTimeout(r,cur<0?0:350));
-  try{scene.background=await loadTex(meta.pts[i].f)}catch(e){$('msg').textContent='Panoramani yuklab bo\'lmadi. Internetni tekshiring.';return}
+  try{show(await loadTex(meta.pts[i].f),meta.pts[i].f,false)}catch(e){$('msg').textContent='Panoramani yuklab bo\'lmadi. Internetni tekshiring.';return}
   if(fromDir){lon=THREE.MathUtils.radToDeg(Math.atan2(fromDir.z,fromDir.x));lat=-8}
-  cur=i;$('msg').textContent='';$('sub').textContent=meta.pts.length>1?meta.pts[i].n:'';drawHs();document.querySelectorAll('#strip button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+  cur=i;$('msg').textContent='';$('sub').textContent=meta.pts.length>1?meta.pts[i].n:'';drawHs();drawDv();document.querySelectorAll('#strip button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
   needs=true;$('fade').style.opacity=0;
-  for(const [f,pr] of texC){if(f!==meta.pts[i].f){texC.delete(f);pr.then(t=>t.dispose()).catch(()=>{})}}
+  for(const [f,pr] of texC){if(f!==meta.pts[i].f){texC.delete(f);pr.then(t=>{if(t!==panoMat.uniforms.a.value&&t!==panoMat.uniforms.b.value)t.dispose()}).catch(()=>{})}}
   const nx=meta.pts[(i+1)%meta.pts.length];if(nx&&nx.f!==meta.pts[i].f)loadTex(nx.f).catch(()=>{})}
+function drawDv(){const p=meta.pts[cur],v=p.v||[];$('dvs').innerHTML=v.map((x,k)=>`<button class="dv" data-v="${k}" aria-pressed="${showF===x.f}">${showF===x.f?'Yopish':'Ochish'} · ${esc(x.n)}</button>`).join('');
+  $('bDoors').hidden=!p.all;$('bDoors').setAttribute('aria-pressed',showF===p.all)}
+async function variant(f){const p=meta.pts[cur],target=showF===f?p.f:f;$('msg').textContent='';let tex;try{tex=await loadTex(target)}catch(e){$('msg').textContent='Yuklab bo\'lmadi.';return}
+  show(tex,target,true);drawDv()}
+$('dvs').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;auto=false;variant(meta.pts[cur].v[+b.dataset.v].f)});
+$('bDoors').onclick=()=>{const p=meta.pts[cur];if(p.all){auto=false;variant(p.all)}};
 function drawHs(){$('hs').innerHTML=meta.pts.map((p,k)=>k===cur?'':`<button class="hs" data-k="${k}"><i>➜</i><span>${esc(p.n)}</span></button>`).join('')}
 $('hs').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=+b.dataset.k,d=posOf(meta.pts[k]).sub(posOf(meta.pts[cur]));auto=false;go(k,d)});
 $('strip').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){auto=false;go(+b.dataset.k)}});
@@ -98,7 +115,10 @@ function frame(){requestAnimationFrame(frame);if(!meta||cur<0)return;
   if(gyro&&ori){const o=(screen.orientation&&screen.orientation.angle)||window.orientation||0;eul.set(THREE.MathUtils.degToRad(ori.beta),THREE.MathUtils.degToRad(ori.alpha),-THREE.MathUtils.degToRad(ori.gamma),'YXZ');
     gq.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee,-THREE.MathUtils.degToRad(o)));yq.setFromAxisAngle(Y,THREE.MathUtils.degToRad(-yawOff));cam.quaternion.copy(yq).multiply(gq)}
   else{cam.position.set(0,0,0);cam.lookAt(dirOf(lon,lat))}
+  if(fadeA){const k=Math.min(1,(performance.now()-fadeA.t0)/450);panoMat.uniforms.t.value=k*k*(3-2*k);needs=true;if(k>=1){panoMat.uniforms.a.value=panoMat.uniforms.b.value;panoMat.uniforms.t.value=0;fadeA=null}}
   if(!needs&&!gyro)return;needs=false;renderer.render(scene,cam);cam.updateMatrixWorld();
+  const vv=meta.pts[cur].v||[];document.querySelectorAll('#dvs .dv').forEach(b=>{const x=vv[+b.dataset.v],t=dirOf(x.lc,Math.min(x.a1-4,(x.a0+x.a1)/2+6));
+    v.copy(t).applyMatrix4(cam.matrixWorldInverse);if(v.z>-.05){b.style.display='none';return}v.copy(t).project(cam);b.style.display='';b.style.left=((v.x+1)/2*innerWidth)+'px';b.style.top=((1-v.y)/2*innerHeight)+'px'});
   const here=posOf(meta.pts[cur]);document.querySelectorAll('#hs .hs').forEach(b=>{const p=meta.pts[+b.dataset.k],t=new THREE.Vector3(p.x,Math.max(.4,(meta.h||1.6)-.75),p.z).sub(here).normalize();
     v.copy(t).applyMatrix4(cam.matrixWorldInverse);if(v.z>-.05){b.style.display='none';return}v.copy(t).project(cam);
     b.style.display='';b.style.left=((v.x+1)/2*innerWidth)+'px';b.style.top=((1-v.y)/2*innerHeight)+'px'})}
