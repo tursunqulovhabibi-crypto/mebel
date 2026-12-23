@@ -301,7 +301,7 @@ input[type=file]{display:none}
       <label class="f">Tur nomi<input id="turName" placeholder="Masalan: mehmonxona, Chilonzor"></label>
       <div id="turPts"></div>
       <div class="row"><button class="btn sm" id="turAdd">+ Hozirgi joyni qo'shish</button></div>
-      <label class="f">Panorama sifati<select id="turQ"><option value="4096:160" selected>Yuqori (4K)</option><option value="6144:320">Eng yuqori (6K)</option><option value="2048:40">Sinov (tez, past sifat)</option></select></label>
+      <label class="f">Panorama sifati<select id="turQ"><option value="4096:120" selected>Yuqori (4K)</option><option value="6144:200">Eng yuqori (6K)</option><option value="2048:40">Sinov (tez, past sifat)</option></select></label>
       <p class="small">Bitta 4K panorama kompyuterda taxminan 1–4 daqiqa, 6K — 3–10 daqiqa oladi.</p>
       <div class="row"><button class="btn main" id="turGo">360° turni yaratish</button></div>
       <div class="msg" id="m7"></div>
@@ -1479,8 +1479,8 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
     env.exponent=.6;env.update();scene.environment=env;scene.background=env;scene.environmentIntensity=night?.25:o.lightKey==='bulut'?2.4:1.7;scene.backgroundIntensity=scene.environmentIntensity;
     const c=o.equirect?new PT.EquirectCamera():new T.PerspectiveCamera(o.fov||o.cam.fov,w/h,.03,200);c.position.copy(o.cam.position);if(!o.equirect)c.quaternion.copy(o.cam.quaternion);c.updateMatrixWorld();
     scene.updateMatrixWorld(true);
-    pt=new PT.WebGLPathTracer(R2);pt.renderDelay=0;pt.fadeDuration=0;pt.minSamples=1;pt.rasterizeScene=false;pt.dynamicLowRes=false;pt.bounces=8;pt.filterGlossyFactor=.5;pt.textureSize.set(2048,2048);
-    pt.stableNoise=!!o.stable;const tl=Math.max(1,Math.ceil(Math.max(w,h)/1300));pt.tiles.set(tl,tl);
+    pt=new PT.WebGLPathTracer(R2);pt.renderDelay=0;pt.fadeDuration=0;pt.minSamples=1;pt.rasterizeScene=false;pt.dynamicLowRes=false;pt.bounces=o.bounces||6;pt.filterGlossyFactor=.5;pt.textureSize.set(2048,2048);
+    pt.stableNoise=!!o.stable;const tl=o.tiles||Math.max(1,Math.ceil(Math.max(w,h)/2100));pt.tiles.set(tl,tl);
     await tick();pt.setScene(scene,c);
     const dn=new PT.DenoiseMaterial();dn.uniforms.map.value=pt.target.texture;dn.uniforms.sigma.value=3;dn.uniforms.threshold.value=.09;dn.uniforms.kSigma.value=1.5;const q=new PS.FullScreenQuad(dn);disp.push(dn,q);
     const meas=()=>{const s=document.createElement('canvas');s.width=96;s.height=Math.max(1,Math.round(96*h/w));const x=s.getContext('2d',{willReadFrequently:true});x.drawImage(cv,0,0,s.width,s.height);
