@@ -1415,8 +1415,8 @@ if(window.claude&&window.claude.standalone){$('arBox').hidden=false;
     try{const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=true;roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
       const blobs=await window.mvPano({roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w:q[0],h:q[0]/2,N:q[1],points:pts.map(t=>new THREE.Vector3(+t.x,P.camH,+t.z)),vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m7',t)});
       const id=Math.random().toString(36).slice(2,10),name=($('turName').value.trim()||'360° tur').slice(0,80);
-      for(let i=0;i<blobs.length;i++){say('m7','Saytga yuklanmoqda: '+(i+1)+'/'+blobs.length+' ('+(blobs[i].size/1048576).toFixed(1)+' MB)...');await ghPut(c,'tur/'+id+'/p'+i+'.jpg',blobs[i],'Tur: '+name)}
-      const meta={name,created:new Date().toISOString(),h:P.camH,pts:pts.map((t,i)=>({n:t.n,x:+t.x,z:+t.z,f:'p'+i+'.jpg'}))};
+      for(let i=0;i<blobs.length;i++){say('m7','Saytga yuklanmoqda: '+(i+1)+'/'+blobs.length+' ('+(blobs[i].full.size/1048576).toFixed(1)+' MB)...');await ghPut(c,'tur/'+id+'/p'+i+'.jpg',blobs[i].full,'Tur: '+name);await ghPut(c,'tur/'+id+'/p'+i+'_s.jpg',blobs[i].thumb,'Tur: '+name)}
+      const meta={name,created:new Date().toISOString(),h:P.camH,pts:pts.map((t,i)=>({n:t.n,x:+t.x,z:+t.z,f:'p'+i+'.jpg',s:'p'+i+'_s.jpg'}))};
       await ghPut(c,'tur/'+id+'.json',new TextEncoder().encode(JSON.stringify(meta)),'Tur: '+name);
       const base=location.hostname.endsWith('github.io')?location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,''):'https://'+c.user+'.github.io/'+c.repo+'/',link=(c.bot&&c.app)?'https://t.me/'+encodeURIComponent(c.bot)+'/'+encodeURIComponent(c.app)+'?startapp=t_'+id:base+'tur.html?id='+id;
       $('turOut').innerHTML=`<div class="card"><b>${escH(name)}</b><input class="sel" readonly id="turLink" value="${escH(link)}" aria-label="360 tur havolasi"><div class="row"><button class="btn sm" id="bTurCopy">Nusxa olish</button><a class="btn sm main" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(name+' — 360° virtual tur')}">Telegram'da yuborish</a></div><p class="small">Sayt yangilanishi uchun 1–2 daqiqa kerak.</p></div>`;
@@ -1477,7 +1477,7 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
     const env=new PT.GradientEquirectTexture(256);disp.push(env);
     if(night){env.topColor.set(0x101830);env.bottomColor.set(0x060606)}else if(o.lightKey==='bulut'){env.topColor.set(0xd4dae0);env.bottomColor.set(0x6d6c62)}else{env.topColor.set(0xa9c8f0);env.bottomColor.set(0x8d8672)}
     env.exponent=.6;env.update();scene.environment=env;scene.background=env;scene.environmentIntensity=night?.25:o.lightKey==='bulut'?2.4:1.7;scene.backgroundIntensity=scene.environmentIntensity;
-    const c=o.equirect?new PT.EquirectCamera():new T.PerspectiveCamera(o.cam.fov,w/h,.03,200);c.position.copy(o.cam.position);if(!o.equirect)c.quaternion.copy(o.cam.quaternion);c.updateMatrixWorld();
+    const c=o.equirect?new PT.EquirectCamera():new T.PerspectiveCamera(o.fov||o.cam.fov,w/h,.03,200);c.position.copy(o.cam.position);if(!o.equirect)c.quaternion.copy(o.cam.quaternion);c.updateMatrixWorld();
     scene.updateMatrixWorld(true);
     pt=new PT.WebGLPathTracer(R2);pt.renderDelay=0;pt.fadeDuration=0;pt.minSamples=1;pt.rasterizeScene=false;pt.dynamicLowRes=false;pt.bounces=8;pt.filterGlossyFactor=.5;pt.textureSize.set(2048,2048);
     pt.stableNoise=!!o.stable;const tl=Math.max(1,Math.ceil(Math.max(w,h)/1300));pt.tiles.set(tl,tl);
@@ -1489,7 +1489,7 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
     async function frame(pose,N,prog){if(pose){c.position.copy(pose.p);if(pose.q)c.quaternion.copy(pose.q);c.updateMatrixWorld();pt.updateCamera()}
       do{pt.renderSample();await tick();if(o.cancel&&o.cancel())throw new Error('cancel')}while(pt.isCompiling);
       if(exp===null){exp=1;while(pt.samples<8){pt.renderSample();await tick()}for(let k=0;k<4;k++){exp=Math.min(40,Math.max(.03,exp*Math.pow(.47/Math.max(.005,meas()),1.2)));R2.toneMappingExposure=exp;pt.renderSample();await tick()}
-        exp*=o.exp||1;R2.toneMappingExposure=exp}
+        exp*=o.exp||1;R2.toneMappingExposure=exp;pt.reset();pt.renderSample();await tick()}
       while(pt.samples<N){pt.renderSample();await tick();if(prog)prog(Math.min(1,pt.samples/N));if(o.cancel&&o.cancel())throw new Error('cancel')}
       R2.setRenderTarget(null);R2.clear();q.render(R2);return cv}
     return{frame,canvas:cv,dispose}}
@@ -1528,11 +1528,30 @@ window.mvExportGLB=async function(o){const [T]=await libs(),usdz=o.format==='usd
   scene.updateMatrixWorld(true);const b=new T.Box3().setFromObject(root),cx=(b.min.x+b.max.x)/2,cz=(b.min.z+b.max.z)/2;root.position.set(-cx,-b.min.y,-cz);scene.updateMatrixWorld(true);
   const out=usdz?await new USDZExporter().parse(scene,{quickLookCompatible:true,maxTextureSize:2048}):await new GLTFExporter().parseAsync(scene,{binary:true,maxTextureSize:2048,onlyVisible:true,animations:clips});
   root.traverse(x=>{if(x.geometry)x.geometry.dispose()});texC.forEach(t=>t.dispose());matC.forEach(m=>m&&m.dispose());return out};
-window.mvPano=async function(o){o.progress('Sahna tayyorlanmoqda...');const s=await session({...o,equirect:true});
-  try{const out=[],t0=performance.now(),P_=o.points.length;let last=0;
-    for(let i=0;i<P_;i++){await s.frame({p:o.points[i]},o.N,f=>{const now=performance.now();if(now-last<400)return;last=now;const done=(i+f)/P_,el=(now-t0)/1000,left=done>.005?el/done*(1-done):0;
-        o.progress('360° panorama: '+(i+1)+'/'+P_+'-nuqta, '+Math.floor(done*100)+'%'+(left>3?' (yana ~'+fmtT(left)+')':''))});
-      out.push(await new Promise(r=>s.canvas.toBlob(r,'image/jpeg',.9)))}
+window.mvPano=async function(o){const [T]=await libs(),W=o.w,H=W/2,S=Math.ceil(W/4)+2;o.progress('Sahna tayyorlanmoqda...');
+  const F=[[1,0,0,0,1,0],[-1,0,0,0,1,0],[0,1,0,0,0,-1],[0,-1,0,0,0,1],[0,0,1,0,1,0],[0,0,-1,0,1,0]],m4=new T.Matrix4(),O=new T.Vector3();
+  const fq=F.map(f=>{m4.lookAt(O,new T.Vector3(f[0],f[1],f[2]),new T.Vector3(f[3],f[4],f[5]));return new T.Quaternion().setFromRotationMatrix(m4)});
+  const inv=fq.map(q=>new T.Matrix4().makeRotationFromQuaternion(q).transpose().elements);
+  const s=await session({...o,w:S,h:S,fov:90,stable:true}),tmp=document.createElement('canvas');tmp.width=tmp.height=S;const tx=tmp.getContext('2d',{willReadFrequently:true});
+  try{const out=[],t0=performance.now(),P_=o.points.length,tot=P_*6;let last=0;
+    for(let i=0;i<P_;i++){const faces=[];
+      for(let f=0;f<6;f++){await s.frame({p:o.points[i],q:fq[f]},o.N,g=>{const now=performance.now();if(now-last<400)return;last=now;const done=(i*6+f+g)/tot,el=(now-t0)/1000,left=done>.005?el/done*(1-done):0;
+          o.progress('360° panorama: '+(i+1)+'/'+P_+'-nuqta, '+Math.floor(done*100)+'%'+(left>3?' (yana ~'+fmtT(left)+')':''))});
+        tx.drawImage(s.canvas,0,0);faces.push(tx.getImageData(0,0,S,S).data)}
+      o.progress('Panorama yig\'ilmoqda ('+(i+1)+'/'+P_+')...');await new Promise(r=>setTimeout(r,20));
+      const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d'),img=cx.createImageData(W,H),d=img.data;
+      const ct=new Float32Array(W),st=new Float32Array(W);for(let x=0;x<W;x++){const th=((x+.5)/W-.5)*2*Math.PI;ct[x]=Math.cos(th);st[x]=Math.sin(th)}
+      for(let y=0;y<H;y++){const ph=(y+.5)/H*Math.PI,sp=Math.sin(ph),cp=Math.cos(ph);
+        for(let x=0;x<W;x++){const dx=sp*ct[x],dy=cp,dz=sp*st[x],ax=Math.abs(dx),ay=Math.abs(dy),az=Math.abs(dz);
+          const f=ax>=ay&&ax>=az?(dx>0?0:1):ay>=az?(dy>0?2:3):(dz>0?4:5),e=inv[f];
+          const lx=e[0]*dx+e[4]*dy+e[8]*dz,ly=e[1]*dx+e[5]*dy+e[9]*dz,lz=-(e[2]*dx+e[6]*dy+e[10]*dz);
+          let px=(lx/lz+1)/2*S-.5,py=(1-ly/lz)/2*S-.5;if(px<0)px=0;if(py<0)py=0;if(px>S-1.001)px=S-1.001;if(py>S-1.001)py=S-1.001;
+          const x0=px|0,y0=py|0,fx=px-x0,fy=py-y0,a=faces[f],i0=(y0*S+x0)*4,i1=i0+4,i2=i0+S*4,i3=i2+4,o4=(y*W+x)*4;
+          for(let k=0;k<3;k++)d[o4+k]=(a[i0+k]*(1-fx)+a[i1+k]*fx)*(1-fy)+(a[i2+k]*(1-fx)+a[i3+k]*fx)*fy;d[o4+3]=255}
+        if(y%96===95)await new Promise(r=>setTimeout(r,0))}
+      cx.putImageData(img,0,0);const full=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));
+      const sm=document.createElement('canvas');sm.width=512;sm.height=256;sm.getContext('2d').drawImage(cv,0,0,512,256);const thumb=await new Promise(r=>sm.toBlob(r,'image/jpeg',.82));
+      cv.width=cv.height=1;out.push({full,thumb})}
     return out}
   finally{s.dispose()}};
 window.mvPathVideo=async function(o){let MX;try{MX=await import('mp4-muxer')}catch(e){throw new Error('video kutubxonasi yuklanmadi')}

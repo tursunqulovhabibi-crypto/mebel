@@ -59,11 +59,13 @@ async function loadTex(f){if(texC.has(f))return texC.get(f);const pr=(async()=>{
     let src=img;if(img.naturalWidth>maxT){const cv=document.createElement('canvas');cv.width=maxT;cv.height=maxT/2;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);src=cv}
     const t=new THREE.Texture(src);t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t})();texC.set(f,pr);return pr}
 const posOf=p=>new THREE.Vector3(p.x,meta.h||1.6,p.z);
-async function go(i,fromDir){if(i===cur)return;$('fade').style.opacity=1;await new Promise(r=>setTimeout(r,cur<0?0:350));
+async function go(i,fromDir){if(i===cur)return;$('fade').style.opacity=1;if(cur>=0)$('msg').textContent='Yuklanmoqda...';await new Promise(r=>setTimeout(r,cur<0?0:350));
   try{scene.background=await loadTex(meta.pts[i].f)}catch(e){$('msg').textContent='Panoramani yuklab bo\'lmadi. Internetni tekshiring.';return}
   if(fromDir){lon=THREE.MathUtils.radToDeg(Math.atan2(fromDir.z,fromDir.x));lat=-8}
   cur=i;$('msg').textContent='';$('sub').textContent=meta.pts.length>1?meta.pts[i].n:'';drawHs();document.querySelectorAll('#strip button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
-  needs=true;$('fade').style.opacity=0;meta.pts.forEach((p,k)=>{if(k!==i)loadTex(p.f).catch(()=>{})})}
+  needs=true;$('fade').style.opacity=0;
+  for(const [f,pr] of texC){if(f!==meta.pts[i].f){texC.delete(f);pr.then(t=>t.dispose()).catch(()=>{})}}
+  const nx=meta.pts[(i+1)%meta.pts.length];if(nx&&nx.f!==meta.pts[i].f)loadTex(nx.f).catch(()=>{})}
 function drawHs(){$('hs').innerHTML=meta.pts.map((p,k)=>k===cur?'':`<button class="hs" data-k="${k}"><i>➜</i><span>${esc(p.n)}</span></button>`).join('')}
 $('hs').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=+b.dataset.k,d=posOf(meta.pts[k]).sub(posOf(meta.pts[cur]));auto=false;go(k,d)});
 $('strip').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){auto=false;go(+b.dataset.k)}});
@@ -107,7 +109,7 @@ requestAnimationFrame(frame);
     if(!meta){$('msg').textContent='Tur tayyorlanmoqda, 1–2 daqiqa kuting...';await new Promise(r=>setTimeout(r,5000))}}
   if(!meta||!Array.isArray(meta.pts)||!meta.pts.length){$('msg').textContent='Tur topilmadi. Havolani qaytadan so\'rang.';return}
   $('ttl').textContent=meta.name||'360° virtual tur';document.title=(meta.name||'360° tur')+' — 360°';
-  if(meta.pts.length>1)$('strip').innerHTML=meta.pts.map((p,k)=>`<button data-k="${k}" aria-pressed="false" style="background-image:url('tur/${esc(id)}/${esc(p.f)}')">${esc(p.n)}</button>`).join('');
+  if(meta.pts.length>1)$('strip').innerHTML=meta.pts.map((p,k)=>`<button data-k="${k}" aria-pressed="false" style="background-image:url('tur/${esc(id)}/${esc(p.s||p.f)}')">${esc(p.n)}</button>`).join('');
   $('msg').textContent='Panorama yuklanmoqda...';
   const c={x:meta.pts.reduce((a,p)=>a+p.x,0)/meta.pts.length,z:meta.pts.reduce((a,p)=>a+p.z,0)/meta.pts.length};
   const p0=meta.pts[0],d=meta.pts.length>1?posOf(meta.pts[1]).sub(posOf(p0)):new THREE.Vector3(c.x-p0.x||0,0,c.z-p0.z||-1);
