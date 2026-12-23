@@ -278,7 +278,6 @@ input[type=file]{display:none}
     <p class="small">"Fotorealistik" rejimda yorug'lik nur kuzatish (path tracing) usulida haqiqiy fizika bo'yicha hisoblanadi: derazadan tushgan yorug'lik devor va shiftdan qaytadi, burchak va mebel ostida tabiiy soya paydo bo'ladi. Kompyuterda 2560 px — taxminan 0,5–2 daqiqa, 4K — 2–6 daqiqa. Telefonda ancha sekinroq.</p>
     <div class="g2">
       <label class="f">Format<select id="fmt"><option value="9:16">Telefon (tik)</option><option value="16:9">Yotiq 16:9</option><option value="4:3">4:3</option><option value="1:1">Kvadrat</option><option value="scr">Ekrandagidek</option></select></label>
-      <label class="f">Render uslubi<select id="rstyle"><option value="real">Realistik</option><option value="kula">Kula (mebel rangli, xona oq)</option></select></label>
       <label class="f">Sifat<select id="qual"><option value="1600:16:r">Tez ko'rib chiqish (1600 px)</option><option value="2560:400:pt" selected>Fotorealistik (2560 px)</option><option value="3840:800:pt">Fotorealistik 4K (3840 px)</option></select></label>
     </div>
     <div class="row"><button class="btn main" id="bRender">Rasmni tayyorlash</button><button class="btn" id="bSave" hidden>Faylga saqlash</button></div>
@@ -1327,7 +1326,7 @@ async function ptRender(w,h,N){rendering=true;$('bRender').disabled=true;control
   try{say('m4','Fotorealistik render tayyorlanmoqda (birinchi marta 10–30 soniya)...');await new Promise(r=>setTimeout(r,30));if(!window.mvPathTrace)throw new Error('modul yuklanmadi');
     const sel=selBox.visible;selBox.visible=false;setFov(w/h);cam.updateMatrixWorld();const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=cam.position.y<mm(P.room.H);
     roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
-    try{out=await window.mvPathTrace({kula:$('rstyle').value==='kula',roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m4',t)})}finally{selBox.visible=sel}}
+    try{out=await window.mvPathTrace({kula:false,roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m4',t)})}finally{selBox.visible=sel}}
   catch(e){console.error(e);say('m4','Fotorealistik render ishlamadi ('+(e&&e.message||e)+'). Oddiy render qilinmoqda...');out=null}
   finally{controls.enabled=true;layout();rendering=false;$('bRender').disabled=false}
   return out}
@@ -1371,7 +1370,7 @@ $('bVid').onclick=async()=>{if(rendering||vprev)return;const [big,N]=$('vq').val
   say('m5','Video tayyorlanmoqda (birinchi kadrdan oldin 10–30 soniya)...');
   try{if(!window.mvPathVideo)throw new Error('render moduli yuklanmadi');setFov(w/h);const poses=vidPoses($('vcam').value,dur*fps);
     const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=true;roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
-    vidBlob=await window.mvPathVideo({kula:$('rstyle').value==='kula',roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,fps,poses,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,cancel:()=>vidCancel,progress:t=>say('m5',t)});
+    vidBlob=await window.mvPathVideo({kula:false,roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,fps,poses,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,cancel:()=>vidCancel,progress:t=>say('m5',t)});
     const v=$('vres');v.src=URL.createObjectURL(vidBlob);v.style.display='block';$('bVSave').hidden=!dl;
     say('m5','Video tayyor: '+w+'×'+h+', '+dur+' soniya. Videoni bosib turing yoki "Videoni saqlash" orqali yuklab, Telegram\'da yuboring.')}
   catch(e){console.error(e);say('m5',e&&e.message==='cancel'?'Video to\'xtatildi.':'Video tayyorlanmadi: '+(e&&e.message||e))}
@@ -1483,6 +1482,29 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
     pt.stableNoise=!!o.stable;const tl=o.tiles||Math.max(1,Math.ceil(Math.max(w,h)/2100));pt.tiles.set(tl,tl);
     await tick();pt.setScene(scene,c);
     const dn=new PT.DenoiseMaterial();dn.uniforms.map.value=pt.target.texture;dn.uniforms.sigma.value=3;dn.uniforms.threshold.value=.09;dn.uniforms.kSigma.value=1.5;const q=new PS.FullScreenQuad(dn);disp.push(dn,q);
+    /* albedo ajratish: yorug'lik alohida tozalanadi, teksturalar tiniq qoladi */
+    const rtA=new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,samples:4}),rtI=new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType});disp.push(rtA,rtI);
+    const bC=new Map(),toB=m=>{if(!m)return m;if(bC.has(m))return bC.get(m);const em=m.emissive&&m.emissive.getHex()&&m.emissiveIntensity>0;
+      const b=new T.MeshBasicMaterial({color:em?new T.Color(1,1,1):(m.color?m.color.clone():new T.Color(1,1,1)),map:em?null:(m.map||null),side:T.DoubleSide,transparent:!!m.transparent&&m.opacity<.99,opacity:m.opacity==null?1:m.opacity});
+      if(m.transmission>0){b.transparent=true;b.opacity=0;b.depthWrite=false}bC.set(m,b);disp.push(b);return b};
+    const VS='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+    const ilM=new T.ShaderMaterial({uniforms:{hdr:{value:pt.target.texture},alb:{value:rtA.texture}},vertexShader:VS,toneMapped:false,
+      fragmentShader:'uniform sampler2D hdr,alb;varying vec2 vUv;void main(){vec3 h=max(texture2D(hdr,vUv).rgb,vec3(0.));vec3 a=max(texture2D(alb,vUv).rgb,vec3(.04));vec3 i=min(h/a,vec3(14.));gl_FragColor=vec4(i/(1.+i),1.);}'});
+    const fiM=new T.ShaderMaterial({uniforms:{ill:{value:rtI.texture},alb:{value:rtA.texture},sig:{value:4.},ks:{value:2.},thr:{value:.18}},vertexShader:VS,
+      fragmentShader:`uniform sampler2D ill,alb;uniform float sig,ks,thr;varying vec2 vUv;
+      void main(){vec2 sz=vec2(textureSize(ill,0));float r=floor(ks*sig),rq=r*r,is=.5/(sig*sig),it=.5/(thr*thr);vec3 c=texture2D(ill,vUv).rgb,acc=vec3(0.);float z=0.;
+        for(float x=-8.;x<=8.;x++){if(abs(x)>r)continue;float pt=sqrt(rq-x*x);for(float y=-8.;y<=8.;y++){if(abs(y)>pt)continue;vec2 d=vec2(x,y);vec3 wp=texture2D(ill,vUv+d/sz).rgb;vec3 dc=wp-c;
+          float f=exp(-dot(d,d)*is)*exp(-dot(dc,dc)*it);z+=f;acc+=f*wp;}}
+        vec3 cc=min(acc/max(z,1e-5),vec3(.9995));vec3 i=cc/(1.-cc);vec3 a=max(texture2D(alb,vUv).rgb,vec3(.04));
+        gl_FragColor=vec4(i*a,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`});
+    const qI=new PS.FullScreenQuad(ilM),qF=new PS.FullScreenQuad(fiM);disp.push(ilM,fiM,qI,qF);
+    async function finalPass(){const sw=[];scene.traverse(o=>{if(o.isMesh){sw.push([o,o.material]);o.material=Array.isArray(o.material)?o.material.map(toB):toB(o.material)}});
+      const bg=scene.background,cc=R2.getClearColor(new T.Color()),ca=R2.getClearAlpha();scene.background=null;R2.setClearColor(0xffffff,1);
+      R2.setRenderTarget(rtA);R2.clear();R2.render(scene,c);sw.forEach(([o,m])=>{o.material=m});scene.background=bg;R2.setClearColor(cc,ca);
+      R2.setRenderTarget(rtI);qI.render(R2);R2.setRenderTarget(null);R2.clear();qF.render(R2);await sync()}
     const meas=()=>{const s=document.createElement('canvas');s.width=96;s.height=Math.max(1,Math.round(96*h/w));const x=s.getContext('2d',{willReadFrequently:true});x.drawImage(cv,0,0,s.width,s.height);
       const d=x.getImageData(0,0,s.width,s.height).data;let m=0;for(let i=0;i<d.length;i+=4)m+=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;return m/(d.length/4)};
     let exp=null;R2.toneMappingExposure=1;
@@ -1492,10 +1514,10 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
       for(let k=0;gl.clientWaitSync(fs,0,0)===gl.TIMEOUT_EXPIRED;k++)await new Promise(r=>setTimeout(r,k<20?0:2));gl.deleteSync(fs)}
     async function frame(pose,N,prog){if(pose){c.position.copy(pose.p);if(pose.q)c.quaternion.copy(pose.q);c.updateMatrixWorld();pt.updateCamera()}
       do{pt.renderSample();await sync();if(o.cancel&&o.cancel())throw new Error('cancel')}while(pt.isCompiling);
-      if(exp===null){exp=1;while(pt.samples<8){pt.renderSample();await sync()}const tn=pt.tiles.x*pt.tiles.y;for(let k=0;k<4;k++){exp=Math.min(40,Math.max(.03,exp*Math.pow(.47/Math.max(.005,meas()),1.2)));R2.toneMappingExposure=exp;for(let r=0;r<tn;r++){pt.renderSample();await sync()}}
+      if(exp===null){exp=1;while(pt.samples<8){pt.renderSample();await sync()}const tn=pt.tiles.x*pt.tiles.y;for(let k=0;k<4;k++){exp=Math.min(40,Math.max(.03,exp*Math.pow(.41/Math.max(.005,meas()),1.2)));R2.toneMappingExposure=exp;for(let r=0;r<tn;r++){pt.renderSample();await sync()}}
         exp*=o.exp||1;R2.toneMappingExposure=exp;pt.reset();pt.renderSample();await sync()}
       while(pt.samples<N){pt.renderSample();await sync();if(prog)prog(Math.min(1,pt.samples/N));if(o.cancel&&o.cancel())throw new Error('cancel')}
-      R2.setRenderTarget(null);R2.clear();q.render(R2);return cv}
+      await finalPass();return cv}
     return{frame,canvas:cv,dispose}}
   catch(e){dispose();throw e}}
 window.mvPathTrace=async function(o){const s=await session(o);
