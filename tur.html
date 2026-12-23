@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>360° virtual tur</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#0c0b0a;color:#fff;overflow:hidden;font-family:Onest,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+*{box-sizing:border-box}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+canvas{display:block;touch-action:none;position:fixed;inset:0;width:100%;height:100%}
+.top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:max(12px,env(safe-area-inset-top)) 14px 30px;background:linear-gradient(rgba(0,0,0,.6),transparent);pointer-events:none}
+.top div{min-width:0}.top b{display:block;font-size:19px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top small{opacity:.8;font-size:13px}
+.btns{display:flex;gap:8px;pointer-events:auto;flex:none}
+.btns button{width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:18px;cursor:pointer;display:grid;place-items:center}
+.btns button[aria-pressed=true]{background:#c4772a}
+.hs{position:fixed;left:0;top:0;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:4px;cursor:pointer;border:0;background:none;color:#fff;padding:0;font:600 13px Onest,system-ui,sans-serif}
+.hs i{width:46px;height:46px;border-radius:50%;border:3px solid #fff;background:rgba(196,119,42,.55);box-shadow:0 0 0 6px rgba(255,255,255,.18);display:grid;place-items:center;font-style:normal;font-size:20px}
+.hs span{background:rgba(0,0,0,.55);border-radius:8px;padding:2px 8px;white-space:nowrap}
+.strip{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;overflow-x:auto;padding:24px 12px max(12px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.65));scroll-snap-type:x mandatory}
+.strip:empty{display:none}
+.strip button{flex:none;scroll-snap-align:start;width:104px;height:68px;border-radius:12px;border:2px solid rgba(255,255,255,.35);background:#222 center/300% 100% no-repeat;color:#fff;font:600 12px Onest,system-ui,sans-serif;display:flex;align-items:flex-end;padding:4px 6px;text-shadow:0 1px 3px #000;cursor:pointer}
+.strip button[aria-pressed=true]{border-color:#c4772a;box-shadow:0 0 0 2px #c4772a}
+#fade{position:fixed;inset:0;background:#000;opacity:1;pointer-events:none;transition:opacity .4s}
+#msg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:15px;max-width:86%;line-height:1.5}
+#msg:empty{display:none}
+#hint{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:rgba(0,0,0,.55);border-radius:12px;padding:8px 14px;font-size:14px;text-align:center;transition:opacity .6s;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fade"></div>
+<div id="msg">Yuklanmoqda...</div>
+<header class="top"><div><b id="ttl">360° virtual tur</b><small id="sub"></small></div>
+  <div class="btns"><button id="bGyro" aria-pressed="false" aria-label="Telefonni burib ko'rish" title="Telefonni burib ko'rish">📱</button><button id="bFull" aria-label="To'liq ekran" title="To'liq ekran">⛶</button></div></header>
+<div id="hs"></div>
+<div id="hint">Barmoq bilan aylantiring · 📱 telefonni burib qarang</div>
+<nav class="strip" id="strip"></nav>
+<script type="module">
+import * as THREE from 'three';
+{
+const $=i=>document.getElementById(i),TW=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+if(TW){try{TW.ready();TW.expand();TW.disableVerticalSwipes&&TW.disableVerticalSwipes()}catch(e){}}
+const qs=new URLSearchParams(location.search),hp=new URLSearchParams(location.hash.slice(1)),ok=v=>/^[a-z0-9]{4,24}$/i.test(v||'')?v:'';
+const sp=(TW&&TW.initDataUnsafe&&TW.initDataUnsafe.start_param)||hp.get('tgWebAppStartParam')||'';
+const id=ok(qs.get('id'))||ok(sp.replace(/^t_/,''));
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.outputColorSpace=THREE.SRGBColorSpace;
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(75,1,.1,100);
+let lon=0,lat=0,fov=75,auto=true,gyro=false,yawOff=0,meta=null,cur=-1,needs=true;const texC=new Map(),maxT=renderer.capabilities.maxTextureSize||4096;
+function size(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.fov=fov;cam.updateProjectionMatrix();needs=true}
+addEventListener('resize',size);size();
+const dirOf=(lo,la)=>{const p=THREE.MathUtils.degToRad(90-la),t=THREE.MathUtils.degToRad(lo);return new THREE.Vector3(Math.sin(p)*Math.cos(t),Math.cos(p),Math.sin(p)*Math.sin(t))};
+async function loadTex(f){if(texC.has(f))return texC.get(f);const pr=(async()=>{const img=new Image();img.crossOrigin='anonymous';img.src='tur/'+id+'/'+f;await img.decode();
+    let src=img;if(img.naturalWidth>maxT){const cv=document.createElement('canvas');cv.width=maxT;cv.height=maxT/2;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);src=cv}
+    const t=new THREE.Texture(src);t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t})();texC.set(f,pr);return pr}
+const posOf=p=>new THREE.Vector3(p.x,meta.h||1.6,p.z);
+async function go(i,fromDir){if(i===cur)return;$('fade').style.opacity=1;await new Promise(r=>setTimeout(r,cur<0?0:350));
+  try{scene.background=await loadTex(meta.pts[i].f)}catch(e){$('msg').textContent='Panoramani yuklab bo\'lmadi. Internetni tekshiring.';return}
+  if(fromDir){lon=THREE.MathUtils.radToDeg(Math.atan2(fromDir.z,fromDir.x));lat=-8}
+  cur=i;$('msg').textContent='';$('sub').textContent=meta.pts.length>1?meta.pts[i].n:'';drawHs();document.querySelectorAll('#strip button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+  needs=true;$('fade').style.opacity=0;meta.pts.forEach((p,k)=>{if(k!==i)loadTex(p.f).catch(()=>{})})}
+function drawHs(){$('hs').innerHTML=meta.pts.map((p,k)=>k===cur?'':`<button class="hs" data-k="${k}"><i>➜</i><span>${esc(p.n)}</span></button>`).join('')}
+$('hs').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=+b.dataset.k,d=posOf(meta.pts[k]).sub(posOf(meta.pts[cur]));auto=false;go(k,d)});
+$('strip').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){auto=false;go(+b.dataset.k)}});
+// --- boshqaruv
+let drag=null;const pts=new Map();
+const cv=$('c');
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});auto=false;hideHint();
+  if(pts.size===1)drag={x:e.clientX,y:e.clientY,lon,lat,yawOff};else if(pts.size===2){const [a,b]=[...pts.values()];drag={pinch:Math.hypot(a.x-b.x,a.y-b.y),fov}}});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(!drag)return;
+  if(drag.pinch!==undefined&&pts.size>=2){const [a,b]=[...pts.values()];fov=Math.max(35,Math.min(100,drag.fov*drag.pinch/Math.max(10,Math.hypot(a.x-b.x,a.y-b.y))));size();return}
+  const k=.12*fov/75,dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(gyro)yawOff=drag.yawOff+dx*k;else{lon=drag.lon-dx*k;lat=Math.max(-85,Math.min(85,drag.lat+dy*k))}needs=true});
+const up=e=>{pts.delete(e.pointerId);drag=pts.size===1?(()=>{const p=[...pts.values()][0];return{x:p.x,y:p.y,lon,lat,yawOff}})():null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();fov=Math.max(35,Math.min(100,fov+Math.sign(e.deltaY)*4));size()},{passive:false});
+addEventListener('keydown',e=>{const s=5;if(e.key==='ArrowLeft')lon-=s;else if(e.key==='ArrowRight')lon+=s;else if(e.key==='ArrowUp')lat=Math.min(85,lat+s);else if(e.key==='ArrowDown')lat=Math.max(-85,lat-s);else return;auto=false;needs=true});
+// --- giroskop
+const zee=new THREE.Vector3(0,0,1),eul=new THREE.Euler(),q0=new THREE.Quaternion(),q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),gq=new THREE.Quaternion(),yq=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);
+let ori=null;const onOri=e=>{if(e.alpha==null)return;ori=e;needs=true};
+$('bGyro').onclick=async()=>{if(gyro){gyro=false;removeEventListener('deviceorientation',onOri);$('bGyro').setAttribute('aria-pressed','false');return}
+  try{if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')throw 0}
+    addEventListener('deviceorientation',onOri);gyro=true;auto=false;yawOff=0;$('bGyro').setAttribute('aria-pressed','true');hideHint();
+    setTimeout(()=>{if(gyro&&!ori){$('msg').textContent='Bu qurilmada giroskop ishlamadi. Barmoq bilan aylantiring.';gyro=false;$('bGyro').setAttribute('aria-pressed','false');setTimeout(()=>$('msg').textContent='',3000)}},1500)}
+  catch(e){$('msg').textContent='Giroskopga ruxsat berilmadi.';setTimeout(()=>$('msg').textContent='',2500)}};
+$('bFull').onclick=()=>{try{if(TW&&TW.requestFullscreen){TW.isFullscreen?TW.exitFullscreen():TW.requestFullscreen();return}const d=document.documentElement;document.fullscreenElement?document.exitFullscreen():(d.requestFullscreen||d.webkitRequestFullscreen).call(d)}catch(e){}};
+let hintT=setTimeout(hideHint,6000);function hideHint(){$('hint').style.opacity=0}
+// --- chizish
+const v=new THREE.Vector3();
+function frame(){requestAnimationFrame(frame);if(!meta||cur<0)return;
+  if(auto){lon+=.04;needs=true}
+  if(gyro&&ori){const o=(screen.orientation&&screen.orientation.angle)||window.orientation||0;eul.set(THREE.MathUtils.degToRad(ori.beta),THREE.MathUtils.degToRad(ori.alpha),-THREE.MathUtils.degToRad(ori.gamma),'YXZ');
+    gq.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee,-THREE.MathUtils.degToRad(o)));yq.setFromAxisAngle(Y,THREE.MathUtils.degToRad(-yawOff));cam.quaternion.copy(yq).multiply(gq)}
+  else{cam.position.set(0,0,0);cam.lookAt(dirOf(lon,lat))}
+  if(!needs&&!gyro)return;needs=false;renderer.render(scene,cam);cam.updateMatrixWorld();
+  const here=posOf(meta.pts[cur]);document.querySelectorAll('#hs .hs').forEach(b=>{const p=meta.pts[+b.dataset.k],t=new THREE.Vector3(p.x,Math.max(.4,(meta.h||1.6)-.75),p.z).sub(here).normalize();
+    v.copy(t).applyMatrix4(cam.matrixWorldInverse);if(v.z>-.05){b.style.display='none';return}v.copy(t).project(cam);
+    b.style.display='';b.style.left=((v.x+1)/2*innerWidth)+'px';b.style.top=((1-v.y)/2*innerHeight)+'px'})}
+requestAnimationFrame(frame);
+// --- boshlash
+(async()=>{if(!id){$('msg').textContent='Havola noto\'g\'ri: tur raqami yo\'q.';return}
+  for(let i=0;i<40&&!meta;i++){try{const r=await fetch('tur/'+id+'.json',{cache:'no-store'});if(r.ok)meta=await r.json()}catch(e){}
+    if(!meta){$('msg').textContent='Tur tayyorlanmoqda, 1–2 daqiqa kuting...';await new Promise(r=>setTimeout(r,5000))}}
+  if(!meta||!Array.isArray(meta.pts)||!meta.pts.length){$('msg').textContent='Tur topilmadi. Havolani qaytadan so\'rang.';return}
+  $('ttl').textContent=meta.name||'360° virtual tur';document.title=(meta.name||'360° tur')+' — 360°';
+  if(meta.pts.length>1)$('strip').innerHTML=meta.pts.map((p,k)=>`<button data-k="${k}" aria-pressed="false" style="background-image:url('tur/${esc(id)}/${esc(p.f)}')">${esc(p.n)}</button>`).join('');
+  $('msg').textContent='Panorama yuklanmoqda...';
+  const c={x:meta.pts.reduce((a,p)=>a+p.x,0)/meta.pts.length,z:meta.pts.reduce((a,p)=>a+p.z,0)/meta.pts.length};
+  const p0=meta.pts[0],d=meta.pts.length>1?posOf(meta.pts[1]).sub(posOf(p0)):new THREE.Vector3(c.x-p0.x||0,0,c.z-p0.z||-1);
+  await go(0,d.lengthSq()>1e-4?d:new THREE.Vector3(0,0,-1))})();
+}
+</script>
+</body>
+</html>

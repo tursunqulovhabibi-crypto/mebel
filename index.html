@@ -278,6 +278,7 @@ input[type=file]{display:none}
     <p class="small">"Fotorealistik" rejimda yorug'lik nur kuzatish (path tracing) usulida haqiqiy fizika bo'yicha hisoblanadi: derazadan tushgan yorug'lik devor va shiftdan qaytadi, burchak va mebel ostida tabiiy soya paydo bo'ladi. Kompyuterda 2560 px — taxminan 0,5–2 daqiqa, 4K — 2–6 daqiqa. Telefonda ancha sekinroq.</p>
     <div class="g2">
       <label class="f">Format<select id="fmt"><option value="9:16">Telefon (tik)</option><option value="16:9">Yotiq 16:9</option><option value="4:3">4:3</option><option value="1:1">Kvadrat</option><option value="scr">Ekrandagidek</option></select></label>
+      <label class="f">Render uslubi<select id="rstyle"><option value="real">Realistik</option><option value="kula">Kula (mebel rangli, xona oq)</option></select></label>
       <label class="f">Sifat<select id="qual"><option value="1600:16:r">Tez ko'rib chiqish (1600 px)</option><option value="2560:400:pt" selected>Fotorealistik (2560 px)</option><option value="3840:800:pt">Fotorealistik 4K (3840 px)</option></select></label>
     </div>
     <div class="row"><button class="btn main" id="bRender">Rasmni tayyorlash</button><button class="btn" id="bSave" hidden>Faylga saqlash</button></div>
@@ -294,6 +295,18 @@ input[type=file]{display:none}
     <div class="row"><button class="btn" id="bVPrev">Harakatni ko'rish</button><button class="btn main" id="bVid">Videoni tayyorlash</button><button class="btn" id="bVStop" hidden>To'xtatish</button><button class="btn" id="bVSave" hidden>Videoni saqlash</button></div>
     <div class="msg" id="m5"></div>
     <video id="vres" controls playsinline style="width:100%;border-radius:10px;display:none"></video>
+    <div id="turBox" hidden>
+      <h3>360° virtual tur (Kuula kabi)</h3>
+      <p class="small">Xonaning to'liq 360° panoramasi fotorealistik renderda tayyorlanadi. Mijoz Telegram'dagi havolani ochib, barmog'i bilan yoki telefonini burib xonaning hamma tomoniga qaraydi va nuqtalar orasida yuradi. Nuqta qo'shish: 3D oynada "Markazdan"ni bosing, kerakli joyga yuring (polga 2 marta bosish yoki g'ildirak), keyin "+ Hozirgi joyni qo'shish".</p>
+      <label class="f">Tur nomi<input id="turName" placeholder="Masalan: mehmonxona, Chilonzor"></label>
+      <div id="turPts"></div>
+      <div class="row"><button class="btn sm" id="turAdd">+ Hozirgi joyni qo'shish</button></div>
+      <label class="f">Panorama sifati<select id="turQ"><option value="4096:160" selected>Yuqori (4K)</option><option value="6144:320">Eng yuqori (6K)</option><option value="2048:40">Sinov (tez, past sifat)</option></select></label>
+      <p class="small">Bitta 4K panorama kompyuterda taxminan 1–4 daqiqa, 6K — 3–10 daqiqa oladi.</p>
+      <div class="row"><button class="btn main" id="turGo">360° turni yaratish</button></div>
+      <div class="msg" id="m7"></div>
+      <div id="turOut"></div>
+    </div>
     <div id="arBox" hidden>
       <h3>AR havola (mijoz o'z xonasida ko'radi)</h3>
       <p class="small">Xonadagi mebel haqiqiy o'lchamli 3D faylga aylanadi va saytingizga yuklanadi. Mijoz Telegram'dagi havolani ochib "Xonamda ko'rish"ni bossa, mebel telefon kamerasi orqali uning haqiqiy xonasida paydo bo'ladi; u atrofida yurib ko'radi. Eshik va tortmalar qanday ochiq turgan bo'lsa, AR'da ham shunday chiqadi.</p>
@@ -1314,7 +1327,7 @@ async function ptRender(w,h,N){rendering=true;$('bRender').disabled=true;control
   try{say('m4','Fotorealistik render tayyorlanmoqda (birinchi marta 10–30 soniya)...');await new Promise(r=>setTimeout(r,30));if(!window.mvPathTrace)throw new Error('modul yuklanmadi');
     const sel=selBox.visible;selBox.visible=false;setFov(w/h);cam.updateMatrixWorld();const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=cam.position.y<mm(P.room.H);
     roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
-    try{out=await window.mvPathTrace({clay:false,roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m4',t)})}finally{selBox.visible=sel}}
+    try{out=await window.mvPathTrace({kula:$('rstyle').value==='kula',roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m4',t)})}finally{selBox.visible=sel}}
   catch(e){console.error(e);say('m4','Fotorealistik render ishlamadi ('+(e&&e.message||e)+'). Oddiy render qilinmoqda...');out=null}
   finally{controls.enabled=true;layout();rendering=false;$('bRender').disabled=false}
   return out}
@@ -1358,7 +1371,7 @@ $('bVid').onclick=async()=>{if(rendering||vprev)return;const [big,N]=$('vq').val
   say('m5','Video tayyorlanmoqda (birinchi kadrdan oldin 10–30 soniya)...');
   try{if(!window.mvPathVideo)throw new Error('render moduli yuklanmadi');setFov(w/h);const poses=vidPoses($('vcam').value,dur*fps);
     const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=true;roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
-    vidBlob=await window.mvPathVideo({clay:false,roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,fps,poses,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,cancel:()=>vidCancel,progress:t=>say('m5',t)});
+    vidBlob=await window.mvPathVideo({kula:$('rstyle').value==='kula',roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w,h,N,fps,poses,vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,cancel:()=>vidCancel,progress:t=>say('m5',t)});
     const v=$('vres');v.src=URL.createObjectURL(vidBlob);v.style.display='block';$('bVSave').hidden=!dl;
     say('m5','Video tayyor: '+w+'×'+h+', '+dur+' soniya. Videoni bosib turing yoki "Videoni saqlash" orqali yuklab, Telegram\'da yuboring.')}
   catch(e){console.error(e);say('m5',e&&e.message==='cancel'?'Video to\'xtatildi.':'Video tayyorlanmadi: '+(e&&e.message||e))}
@@ -1388,6 +1401,29 @@ if(window.claude&&window.claude.standalone){$('arBox').hidden=false;
       $('arOut').innerHTML=`<div class="card"><b>${escH(name)}</b><input class="sel" readonly id="arLink" value="${escH(link)}" aria-label="AR havola"><div class="row"><button class="btn sm" id="bARcopy">Nusxa olish</button><a class="btn sm main" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(name+' — mebelni o\'z xonangizda ko\'ring')}">Telegram'da yuborish</a></div><p class="small">Sayt yangilanishi uchun 1–2 daqiqa kerak, shundan keyin havola ishlaydi.</p></div>`;
       say('m6','AR havola tayyor.')}
     catch(e){console.error(e);say('m6','Bo\'lmadi: '+(e&&e.message||e))}finally{$('bAR').disabled=false}};
+  $('turBox').hidden=false;if(!Array.isArray(P.tour))P.tour=[];
+  const renderTur=()=>{$('turPts').innerHTML=P.tour.length?P.tour.map((t,i)=>`<div class="row" style="align-items:center;margin:4px 0"><input class="sel" data-tn="${i}" value="${escH(t.n)}" aria-label="Nuqta nomi" style="flex:1;min-width:120px"><span class="small">${(+t.x).toFixed(1)} × ${(+t.z).toFixed(1)} m</span><button class="x" data-td="${i}" aria-label="O'chirish">×</button></div>`).join(''):'<p class="small">Hali nuqta qo\'shilmagan — panorama xona markazidan olinadi.</p>'};
+  $('turPts').addEventListener('input',e=>{const i=e.target.dataset.tn;if(i!==undefined&&P.tour[+i]){P.tour[+i].n=e.target.value.slice(0,40);save()}});
+  $('turPts').addEventListener('click',e=>{const b=e.target.closest('[data-td]');if(b){P.tour.splice(+b.dataset.td,1);renderTur();save()}});
+  $('turAdd').onclick=()=>{const W=mm(P.room.W),L=mm(P.room.L),x=Math.max(.2,Math.min(W-.2,cam.position.x)),z=Math.max(.2,Math.min(L-.2,cam.position.z));
+    P.tour.push({n:(P.tour.length+1)+'-nuqta',x:+x.toFixed(3),z:+z.toFixed(3)});renderTur();save();say('m7','Nuqta qo\'shildi. Nomini o\'zgartirishingiz mumkin.')};
+  renderTur();
+  $('turGo').onclick=async()=>{if(rendering)return;const c=ghCfg();if(!c.user||!c.repo||!c.token){$('arSet').hidden=false;return say('m7','Avval pastdagi AR havola sozlamalarini (GitHub) kiriting.')}
+    if(!window.mvPano)return say('m7','Render moduli yuklanmadi, sahifani yangilang.');
+    const pts=P.tour.length?P.tour:[{n:'Xona markazi',x:mm(P.room.W)/2,z:mm(P.room.L)/2}],q=$('turQ').value.split(':').map(Number);
+    rendering=true;$('turGo').disabled=true;controls.enabled=false;const sel=selBox.visible;selBox.visible=false;let wl=null;try{wl=navigator.wakeLock&&await navigator.wakeLock.request('screen')}catch(e){}
+    try{const pl=roomG.getObjectByName('plafon');if(pl)pl.visible=true;roomG.updateMatrixWorld(true);itemsG.updateMatrixWorld(true);
+      const blobs=await window.mvPano({roots:[roomG,itemsG],cam,sun,lamp,lightKey:P.light,exp:P.exp,w:q[0],h:q[0]/2,N:q[1],points:pts.map(t=>new THREE.Vector3(+t.x,P.camH,+t.z)),vis:visible_,lampMat,ledMat,glowMat,ceilMat,glass:MT.glass,progress:t=>say('m7',t)});
+      const id=Math.random().toString(36).slice(2,10),name=($('turName').value.trim()||'360° tur').slice(0,80);
+      for(let i=0;i<blobs.length;i++){say('m7','Saytga yuklanmoqda: '+(i+1)+'/'+blobs.length+' ('+(blobs[i].size/1048576).toFixed(1)+' MB)...');await ghPut(c,'tur/'+id+'/p'+i+'.jpg',blobs[i],'Tur: '+name)}
+      const meta={name,created:new Date().toISOString(),h:P.camH,pts:pts.map((t,i)=>({n:t.n,x:+t.x,z:+t.z,f:'p'+i+'.jpg'}))};
+      await ghPut(c,'tur/'+id+'.json',new TextEncoder().encode(JSON.stringify(meta)),'Tur: '+name);
+      const base=location.hostname.endsWith('github.io')?location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,''):'https://'+c.user+'.github.io/'+c.repo+'/',link=(c.bot&&c.app)?'https://t.me/'+encodeURIComponent(c.bot)+'/'+encodeURIComponent(c.app)+'?startapp=t_'+id:base+'tur.html?id='+id;
+      $('turOut').innerHTML=`<div class="card"><b>${escH(name)}</b><input class="sel" readonly id="turLink" value="${escH(link)}" aria-label="360 tur havolasi"><div class="row"><button class="btn sm" id="bTurCopy">Nusxa olish</button><a class="btn sm main" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(name+' — 360° virtual tur')}">Telegram'da yuborish</a></div><p class="small">Sayt yangilanishi uchun 1–2 daqiqa kerak.</p></div>`;
+      say('m7','360° tur tayyor.')}
+    catch(e){console.error(e);say('m7','Bo\'lmadi: '+(e&&e.message||e))}
+    finally{try{wl&&wl.release()}catch(e){}selBox.visible=sel;controls.enabled=true;layout();rendering=false;$('turGo').disabled=false}};
+  $('turOut').addEventListener('click',e=>{if(e.target.id!=='bTurCopy')return;const v=$('turLink').value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>say('m7','Havola nusxalandi.'),()=>{$('turLink').select()})});
   $('arOut').addEventListener('click',e=>{if(e.target.id!=='bARcopy')return;const v=$('arLink').value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>say('m6','Havola nusxalandi.'),()=>{$('arLink').select();say('m6','Havolani belgilab, nusxa oling.')})})}
 
 /* ================= boshlash ================= */
@@ -1425,7 +1461,9 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
     const avgC=new Map(),avgCol=img=>{if(avgC.has(img))return avgC.get(img);const cv=document.createElement('canvas');cv.width=cv.height=16;const x=cv.getContext('2d',{willReadFrequently:true});let r=0,g=0,b=0;
       try{x.drawImage(img,0,0,16,16);const d=x.getImageData(0,0,16,16).data;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}const k=d.length/4;r/=k;g/=k;b/=k}catch(e){r=g=b=255}
       const c=new T.Color().setRGB(r/255,g/255,b/255,T.SRGBColorSpace);avgC.set(img,c);return c};
-    for(const root of o.roots)root.traverse(s=>{if(!s.isMesh||s.name==='blob'||!o.vis(s))return;const arr=Array.isArray(s.material),ms=arr?s.material.map(mat):mat(s.material);
+    const kulaM=new T.MeshStandardMaterial({color:0xf1efea,roughness:.9,side:T.DoubleSide});disp.push(kulaM);
+    const roomMat=m=>{const n=mat(m);if(!n||m===o.glass||(n.emissive&&n.emissive.getHex()&&n.emissiveIntensity>0)||(n.transparent&&n.opacity<.9))return n;return kulaM};
+    for(const root of o.roots)root.traverse(s=>{if(!s.isMesh||s.name==='blob'||!o.vis(s))return;const mt=o.kula&&root===o.roots[0]?roomMat:mat,arr=Array.isArray(s.material),ms=arr?s.material.map(mt):mt(s.material);
       if(arr?!ms.some(Boolean):!ms)return;const sg=s.geometry;let g=new T.BufferGeometry();
       for(const k of ['position','normal','uv']){const a=sg.attributes[k];if(a&&!a.isInterleavedBufferAttribute)g.setAttribute(k,new T.BufferAttribute(a.array,a.itemSize,a.normalized))}
       if(!g.attributes.position)return;if(sg.index)g.setIndex(new T.BufferAttribute(sg.index.array,1));if(!g.attributes.normal)g.computeVertexNormals();
@@ -1439,7 +1477,7 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
     const env=new PT.GradientEquirectTexture(256);disp.push(env);
     if(night){env.topColor.set(0x101830);env.bottomColor.set(0x060606)}else if(o.lightKey==='bulut'){env.topColor.set(0xd4dae0);env.bottomColor.set(0x6d6c62)}else{env.topColor.set(0xa9c8f0);env.bottomColor.set(0x8d8672)}
     env.exponent=.6;env.update();scene.environment=env;scene.background=env;scene.environmentIntensity=night?.25:o.lightKey==='bulut'?2.4:1.7;scene.backgroundIntensity=scene.environmentIntensity;
-    const c=new T.PerspectiveCamera(o.cam.fov,w/h,.03,200);c.position.copy(o.cam.position);c.quaternion.copy(o.cam.quaternion);c.updateMatrixWorld();
+    const c=o.equirect?new PT.EquirectCamera():new T.PerspectiveCamera(o.cam.fov,w/h,.03,200);c.position.copy(o.cam.position);if(!o.equirect)c.quaternion.copy(o.cam.quaternion);c.updateMatrixWorld();
     scene.updateMatrixWorld(true);
     pt=new PT.WebGLPathTracer(R2);pt.renderDelay=0;pt.fadeDuration=0;pt.minSamples=1;pt.rasterizeScene=false;pt.dynamicLowRes=false;pt.bounces=8;pt.filterGlossyFactor=.5;pt.textureSize.set(2048,2048);
     pt.stableNoise=!!o.stable;const tl=Math.max(1,Math.ceil(Math.max(w,h)/1300));pt.tiles.set(tl,tl);
@@ -1448,7 +1486,7 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
     const meas=()=>{const s=document.createElement('canvas');s.width=96;s.height=Math.max(1,Math.round(96*h/w));const x=s.getContext('2d',{willReadFrequently:true});x.drawImage(cv,0,0,s.width,s.height);
       const d=x.getImageData(0,0,s.width,s.height).data;let m=0;for(let i=0;i<d.length;i+=4)m+=(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)/255;return m/(d.length/4)};
     let exp=null;R2.toneMappingExposure=1;
-    async function frame(pose,N,prog){if(pose){c.position.copy(pose.p);c.quaternion.copy(pose.q);c.updateMatrixWorld();pt.updateCamera()}
+    async function frame(pose,N,prog){if(pose){c.position.copy(pose.p);if(pose.q)c.quaternion.copy(pose.q);c.updateMatrixWorld();pt.updateCamera()}
       do{pt.renderSample();await tick();if(o.cancel&&o.cancel())throw new Error('cancel')}while(pt.isCompiling);
       if(exp===null){exp=1;while(pt.samples<8){pt.renderSample();await tick()}for(let k=0;k<4;k++){exp=Math.min(40,Math.max(.03,exp*Math.pow(.47/Math.max(.005,meas()),1.2)));R2.toneMappingExposure=exp;pt.renderSample();await tick()}
         exp*=o.exp||1;R2.toneMappingExposure=exp}
@@ -1490,6 +1528,13 @@ window.mvExportGLB=async function(o){const [T]=await libs(),usdz=o.format==='usd
   scene.updateMatrixWorld(true);const b=new T.Box3().setFromObject(root),cx=(b.min.x+b.max.x)/2,cz=(b.min.z+b.max.z)/2;root.position.set(-cx,-b.min.y,-cz);scene.updateMatrixWorld(true);
   const out=usdz?await new USDZExporter().parse(scene,{quickLookCompatible:true,maxTextureSize:2048}):await new GLTFExporter().parseAsync(scene,{binary:true,maxTextureSize:2048,onlyVisible:true,animations:clips});
   root.traverse(x=>{if(x.geometry)x.geometry.dispose()});texC.forEach(t=>t.dispose());matC.forEach(m=>m&&m.dispose());return out};
+window.mvPano=async function(o){o.progress('Sahna tayyorlanmoqda...');const s=await session({...o,equirect:true});
+  try{const out=[],t0=performance.now(),P_=o.points.length;let last=0;
+    for(let i=0;i<P_;i++){await s.frame({p:o.points[i]},o.N,f=>{const now=performance.now();if(now-last<400)return;last=now;const done=(i+f)/P_,el=(now-t0)/1000,left=done>.005?el/done*(1-done):0;
+        o.progress('360° panorama: '+(i+1)+'/'+P_+'-nuqta, '+Math.floor(done*100)+'%'+(left>3?' (yana ~'+fmtT(left)+')':''))});
+      out.push(await new Promise(r=>s.canvas.toBlob(r,'image/jpeg',.9)))}
+    return out}
+  finally{s.dispose()}};
 window.mvPathVideo=async function(o){let MX;try{MX=await import('mp4-muxer')}catch(e){throw new Error('video kutubxonasi yuklanmadi')}
   if(!window.VideoEncoder)throw new Error('bu brauzer video yozolmaydi. Kompyuterda Chrome yoki Edge\'ning yangi versiyasidan foydalaning');
   const {w,h,fps,poses}=o;let cfg=null;
