@@ -1492,7 +1492,7 @@ async function session(o){let T,PT,PS;try{[T,PT,PS]=await libs()}catch(e){throw 
       for(let k=0;gl.clientWaitSync(fs,0,0)===gl.TIMEOUT_EXPIRED;k++)await new Promise(r=>setTimeout(r,k<20?0:2));gl.deleteSync(fs)}
     async function frame(pose,N,prog){if(pose){c.position.copy(pose.p);if(pose.q)c.quaternion.copy(pose.q);c.updateMatrixWorld();pt.updateCamera()}
       do{pt.renderSample();await sync();if(o.cancel&&o.cancel())throw new Error('cancel')}while(pt.isCompiling);
-      if(exp===null){exp=1;while(pt.samples<8){pt.renderSample();await sync()}for(let k=0;k<4;k++){exp=Math.min(40,Math.max(.03,exp*Math.pow(.47/Math.max(.005,meas()),1.2)));R2.toneMappingExposure=exp;pt.renderSample();await sync()}
+      if(exp===null){exp=1;while(pt.samples<8){pt.renderSample();await sync()}const tn=pt.tiles.x*pt.tiles.y;for(let k=0;k<4;k++){exp=Math.min(40,Math.max(.03,exp*Math.pow(.47/Math.max(.005,meas()),1.2)));R2.toneMappingExposure=exp;for(let r=0;r<tn;r++){pt.renderSample();await sync()}}
         exp*=o.exp||1;R2.toneMappingExposure=exp;pt.reset();pt.renderSample();await sync()}
       while(pt.samples<N){pt.renderSample();await sync();if(prog)prog(Math.min(1,pt.samples/N));if(o.cancel&&o.cancel())throw new Error('cancel')}
       R2.setRenderTarget(null);R2.clear();q.render(R2);return cv}
